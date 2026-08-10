@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>조달현황보드 | Suprema</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --burg:#8B1A2F; --burg-dk:#6A1323; --burg-lt:#B52240;
+  --burg-pale:#FDF2F4; --gray:#6B7280; --gray-lt:#F3F4F6;
+  --border:#E5E7EB; --text:#1F2937; color-scheme:light;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','맑은 고딕',sans-serif;
+  background:#F0F2F5;color:var(--text);font-size:14px;line-height:1.5}
+
+/* ── LAYOUT (반응형 핵심) ── */
+.layout{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:1024px){
+  .layout{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+  /* 데스크탑: 공고 boards를 2×2로 */
+  .layout-right .boards{grid-template-columns:1fr 1fr}
+}
+/* 태블릿: 공고 2×2 시작 */
+@media(min-width:640px) and (max-width:1023px){
+  .boards{grid-template-columns:1fr 1fr}
+}
+
+/* ── HEADER ── */
+.hdr{background:var(--burg);color:#fff;min-height:52px;padding:0 12px;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:200;box-shadow:0 2px 8px rgba(139,26,47,.35)}
+.hdr-left{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.hdr-title{font-size:17px;font-weight:800;letter-spacing:-.5px;white-space:nowrap}
+.hdr-sub{font-size:11px;color:rgba(255,255,255,.65);display:none;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+@media(min-width:480px){.hdr-sub{display:block}}
+.ci{display:flex;align-items:center;cursor:default;flex-shrink:0;padding-left:8px}
+.ci svg{display:block}
+
+/* ── MAIN ── */
+.main{max-width:1200px;margin:0 auto;padding:10px}
+@media(min-width:640px){.main{padding:14px}}
+.sec-lbl{font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;
+  letter-spacing:.8px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.sec-lbl::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* ── BOARDS ── */
+.boards{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:12px}
+.card{background:#fff;border-radius:10px;border:1px solid var(--border);overflow:hidden}
+.card-hdr{background:var(--burg);padding:9px 12px;
+  display:flex;justify-content:space-between;align-items:center}
+.card-title{color:#fff;font-size:12px;font-weight:600}
+.refresh-btn{background:rgba(255,255,255,.18);color:#fff;border:none;
+  font-size:11px;padding:4px 10px;border-radius:10px;cursor:pointer;transition:.2s;
+  min-height:28px;touch-action:manipulation}
+.refresh-btn:hover{background:rgba(255,255,255,.35)}
+.board-list{padding:0}
+.b-item{display:flex;align-items:flex-start;padding:10px 12px;
+  border-bottom:1px solid var(--gray-lt);cursor:pointer;transition:.15s;gap:8px;
+  min-height:44px;touch-action:manipulation}
+.b-item:last-child{border-bottom:none}
+.b-item:active,.b-item:hover{background:var(--burg-pale)}
+.b-dot{width:5px;height:5px;background:var(--burg);border-radius:50%;
+  flex-shrink:0;margin-top:6px}
+.b-body{flex:1;min-width:0}
+.b-title{font-size:13px;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
+.b-date{font-size:11px;color:var(--gray)}
+.b-loading{padding:16px;text-align:center;color:var(--gray);font-size:13px}
+
+/* ── PERF ── */
+.perf-card{background:#fff;border-radius:10px;border:1px solid var(--border);
+  overflow:hidden;margin-bottom:12px}
+.perf-hdr{background:var(--burg);padding:9px 12px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.perf-title{color:#fff;font-size:13px;font-weight:600}
+.perf-acts{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn{padding:6px 12px;border-radius:6px;border:none;font-size:12px;
+  font-weight:600;cursor:pointer;transition:.2s;font-family:inherit;
+  min-height:32px;touch-action:manipulation}
+.btn-ghost{background:transparent;color:rgba(255,255,255,.9);border:1px solid rgba(255,255,255,.45)}
+.btn-ghost:hover,.btn-ghost:active{background:rgba(255,255,255,.15);color:#fff}
+.btn-white{background:rgba(255,255,255,.92);color:var(--burg)}
+.btn-white:hover,.btn-white:active{background:#fff}
+.btn-burg{background:var(--burg);color:#fff;border:none}
+.btn-burg:hover,.btn-burg:active{background:var(--burg-dk)}
+.btn-gray{background:var(--gray-lt);color:var(--text);border:none}
+.btn-gray:hover,.btn-gray:active{background:var(--border)}
+
+/* ── YEAR SUMMARY ── */
+.year-summary{padding:12px 12px 0;border-bottom:1px solid var(--border)}
+.chart-block{padding:12px 14px;border-bottom:1px solid var(--border)}
+.chart-lbl{font-size:12px;font-weight:700;color:var(--burg);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.chart-sub{font-size:10px;color:var(--gray);font-weight:400}
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-bottom:12px}
+.ys-tbl{width:100%;border-collapse:collapse;font-size:12px;min-width:320px}
+.ys-tbl th{background:var(--burg-pale);color:var(--burg);font-weight:700;
+  padding:6px 10px;text-align:left;font-size:11px;letter-spacing:.3px;white-space:nowrap}
+.ys-tbl td{padding:7px 10px;border-bottom:1px solid var(--gray-lt);vertical-align:middle}
+.ys-tbl tr:last-child td{border-bottom:none}
+.ys-tbl tr.ys-cur td{background:#FFFBF2;font-weight:600}
+.ys-tbl tr:hover td{background:var(--burg-pale)}
+.ys-amt{font-weight:700;color:var(--burg)}
+.ys-dash{color:var(--gray);font-size:12px}
+.ys-badge{font-size:10px;background:var(--burg);color:#fff;border-radius:4px;
+  padding:1px 5px;margin-left:3px}
+
+/* ── YEAR TABS ── */
+.ytabs{display:flex;padding:10px 12px 0;gap:3px;border-bottom:1px solid var(--border);
+  overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.ytabs::-webkit-scrollbar{display:none}
+.ytab{padding:6px 12px;border-radius:6px 6px 0 0;border:1px solid transparent;
+  border-bottom:none;font-size:12px;font-weight:500;cursor:pointer;
+  color:var(--gray);background:transparent;transition:.2s;font-family:inherit;
+  white-space:nowrap;flex-shrink:0;min-height:32px;touch-action:manipulation}
+.ytab.active{background:#fff;color:var(--burg);font-weight:700;
+  border-color:var(--border);border-bottom-color:#fff;margin-bottom:-1px}
+.ytab:hover:not(.active){color:var(--burg);background:var(--burg-pale)}
+.perf-body{padding:12px}
+
+/* ── CONN STATUS ── */
+.conn{display:flex;align-items:flex-start;gap:7px;font-size:12px;
+  margin-bottom:10px;color:var(--gray);line-height:1.5}
+.dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.dot-ok{background:#10B981}
+.dot-warn{background:#F59E0B}
+.dot-err{background:#EF4444}
+.dot-wait{background:#F59E0B;animation:blink 1.5s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ── STATS ── */
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:12px}
+@media(min-width:400px){.stats{grid-template-columns:repeat(3,1fr)}}
+.stat{background:var(--gray-lt);border-radius:8px;padding:10px 8px;text-align:center}
+.stat-val{font-size:18px;font-weight:800;color:var(--burg)}
+.stat-unit{font-size:10px;color:var(--gray)}
+.stat-lbl{font-size:11px;color:var(--gray);margin-top:2px}
+
+/* ── G2B BOX ── */
+.g2b-box{background:var(--burg-pale);border:1px solid rgba(139,26,47,.15);
+  border-radius:8px;padding:10px 12px;display:flex;align-items:center;
+  justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.g2b-info{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.g2b-icon{font-size:20px;flex-shrink:0}
+.g2b-txt h4{font-size:12px;font-weight:600;color:var(--burg);margin-bottom:1px}
+.g2b-txt p{font-size:11px;color:var(--gray);line-height:1.4}
+.g2b-link{background:var(--burg);color:#fff;padding:7px 12px;border-radius:6px;
+  font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;
+  display:inline-block;transition:.2s;flex-shrink:0;min-height:34px;
+  display:flex;align-items:center;touch-action:manipulation}
+.g2b-link:hover,.g2b-link:active{background:var(--burg-dk)}
+
+/* ── TABLE ── */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.perf-tbl,.pt{width:100%;border-collapse:collapse;font-size:12px;min-width:480px}
+.perf-tbl th,.pt th{background:var(--gray-lt);padding:7px 8px;text-align:left;
+  font-weight:600;color:var(--gray);border-bottom:1px solid var(--border);
+  white-space:nowrap;font-size:11px}
+.perf-tbl td,.pt td{padding:7px 8px;border-bottom:1px solid var(--gray-lt);
+  font-size:11px;vertical-align:top;line-height:1.5}
+.pt td:nth-child(1),.pt td:nth-child(2){white-space:normal;word-break:keep-all}
+.pt td:nth-child(3),.pt td:nth-child(4),.pt td:nth-child(5){white-space:nowrap;vertical-align:middle}
+.perf-tbl tr:last-child td,.pt tr:last-child td{border-bottom:none}
+.perf-tbl tr:hover td,.pt tr:hover td{background:var(--burg-pale)}
+.tr{text-align:right}.tw{font-weight:700;color:var(--burg)}
+/* ── BADGE ── */
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:600;white-space:nowrap}
+.b-ok{background:#D1FAE5;color:#065F46}
+.b-pend{background:#FEF3C7;color:#92400E}
+.b-etc{background:var(--gray-lt);color:var(--gray)}
+
+/* ── EMPTY ── */
+.empty{padding:20px;text-align:center;color:var(--gray)}
+.empty .ico{font-size:28px;margin-bottom:6px}
+.empty h4{font-size:13px;font-weight:600;margin-bottom:3px}
+.empty p{font-size:12px}
+
+/* ── MANUAL ── */
+.manual{border-top:1px solid var(--border);margin-top:12px;padding-top:12px}
+.manual-hdr{font-size:12px;font-weight:600;color:var(--gray);
+  display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.row{display:grid;gap:6px;margin-bottom:6px;grid-template-columns:1fr}
+.row-2{grid-template-columns:1fr}
+.row-3{grid-template-columns:1fr}
+@media(min-width:480px){
+  .row-2{grid-template-columns:1fr 1fr}
+  .row-3{grid-template-columns:2fr 1fr 1fr}
+}
+.inp{padding:8px 10px;border:1px solid var(--border);border-radius:6px;
+  font-size:16px;font-family:inherit;width:100%;color:var(--text);
+  -webkit-appearance:none}
+@media(min-width:480px){.inp{font-size:12px;padding:6px 10px}}
+.inp:focus{outline:none;border-color:var(--burg)}
+
+/* ── MODALS ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;
+  display:flex;align-items:flex-end;justify-content:center;
+  overflow-y:auto}
+@media(min-width:600px){.overlay{align-items:flex-start;padding:20px}}
+.overlay.hi{display:none}
+.modal{background:#fff;border-radius:16px 16px 0 0;width:100%;
+  max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:600px){
+  .modal{border-radius:14px;max-width:620px;margin:auto;max-height:85vh}
+}
+.m-hdr{background:var(--burg);padding:14px 16px;
+  display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+.m-title{color:#fff;font-size:15px;font-weight:700}
+.m-close{background:rgba(255,255,255,.2);border:none;color:#fff;
+  width:32px;height:32px;border-radius:50%;cursor:pointer;
+  font-size:16px;display:flex;align-items:center;justify-content:center;
+  touch-action:manipulation;flex-shrink:0}
+.m-close:hover,.m-close:active{background:rgba(255,255,255,.35)}
+.m-body{padding:14px 16px;overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1}
+.m-foot{padding:10px 16px;border-top:1px solid var(--border);
+  display:flex;justify-content:flex-end;gap:8px;flex-shrink:0}
+.detail-date{font-size:12px;color:var(--gray);margin-bottom:10px}
+.summary{background:var(--burg-pale);border-left:3px solid var(--burg);
+  padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px;
+  line-height:1.75;color:var(--text);margin-bottom:12px}
+.d-loading{text-align:center;padding:20px;color:var(--gray);font-size:13px}
+.fg{margin-bottom:14px}
+.fg label{display:block;font-size:12px;font-weight:600;color:var(--gray);margin-bottom:5px}
+.fg input{width:100%;padding:10px 12px;border:1px solid var(--border);
+  border-radius:8px;font-size:16px;font-family:inherit;color:var(--text);
+  -webkit-appearance:none}
+@media(min-width:600px){.fg input{font-size:14px;padding:8px 12px}}
+.fg input:focus{outline:none;border-color:var(--burg);box-shadow:0 0 0 3px rgba(139,26,47,.1)}
+.hint{font-size:11px;color:var(--gray);margin-top:4px}
+.alert{padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:12px;line-height:1.5}
+.alert-warn{background:#FEF3C7;color:#92400E;border:1px solid #FDE68A}
+.alert-info{background:#EFF6FF;color:#1E40AF;border:1px solid #BFDBFE}
+.alert-ok{background:#D1FAE5;color:#065F46;border:1px solid #A7F3D0}
+.alert-err{background:#FEE2E2;color:#991B1B;border:1px solid #FECACA}
+
+/* ── SPINNER ── */
+.sp{display:inline-block;width:11px;height:11px;
+  border:2px solid rgba(255,255,255,.3);border-top-color:#fff;
+  border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-right:4px}
+.sp-dk{border-color:rgba(0,0,0,.08)!important;border-top-color:var(--burg)!important}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.hi{display:none!important}
+
+/* ── DESKTOP 전용 ── */
+@media(min-width:1024px){
+  .hdr{padding:0 24px;min-height:56px}
+  .hdr-title{font-size:20px}
+  .hdr-sub{display:block}
+  .main{padding:18px 20px}
+  .sec-lbl{font-size:12px;margin-bottom:10px}
+  .perf-body{padding:16px}
+  .stat-val{font-size:22px}
+  .stat{padding:12px 10px}
+  .b-title{font-size:13px}
+  .b-item{padding:10px 14px}
+  .card-hdr{padding:10px 14px}
+  .perf-hdr{padding:11px 16px}
+  .year-summary{padding:14px 14px 0}
+  .ytabs{padding:12px 14px 0}
+  .perf-card,.card{border-radius:12px}
+  .modal{border-radius:14px}
+}
+@media(min-width:1280px){
+  .main{padding:20px 24px}
+  .stat-val{font-size:24px}
+}
+
+/* ── FOOTER ── */
+.footer{padding:10px;text-align:center;color:var(--gray);font-size:11px;
+  border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div class="hdr-left">
+    <span class="hdr-title">조달현황보드</span>
+    <span class="hdr-sub">조달청 납품현황 대시보드</span>
+  </div>
+  <div class="ci" title="Suprema Inc.">
+    <img src="data:image/png;base64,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"
+         style="height:16px;width:auto;display:block"
+         alt="Suprema">
+  </div>
+</header>
+
+<div class="main">
+
+  <div class="layout">
+  <div class="layout-left">
+  <!-- 납품실적 -->
+  <div class="sec-lbl">슈프리마 납품실적</div>
+  <div class="perf-card">
+    <div class="perf-hdr">
+      <span class="perf-title">나라장터 계약실적</span>
+      <div class="perf-acts">
+        <button class="btn btn-ghost" onclick="openSettings()">⚙ 연동설정</button>
+        <label class="btn btn-ghost" style="cursor:pointer" title="나라장터 특정품목 조달 내역 xlsx 업로드">📂 Excel 업로드<input type="file" accept=".xlsx" style="display:none" onchange="uploadXlsx(this)"></label>
+        <button class="btn btn-white" id="fetchBtn" onclick="fetchPerf()">🔄 실적 가져오기</button>
+      </div>
+    </div>
+    <!-- 연도별 종합 -->
+    <div class="year-summary">
+      <div class="tbl-wrap">
+      <table class="ys-tbl">
+        <thead><tr><th>연도</th><th>납품 건수</th><th>누적 매출액(공급가액)</th><th>비고</th></tr></thead>
+        <tbody id="ysTbody"></tbody>
+      </table>
+      </div>
+    </div>
+    <!-- 연간 추이 차트 -->
+    <div class="chart-block">
+      <div class="chart-lbl">📈 연간 납품 실적 추이 <span class="chart-sub">2022~2026</span></div>
+      <div style="position:relative;height:180px"><canvas id="yearChart"></canvas></div>
+    </div>
+    <!-- 2026 분기별 차트 -->
+    <div class="chart-block">
+      <div class="chart-lbl">📊 2026년 분기별 실적 <span class="chart-sub">세금계산서 기준</span></div>
+      <div style="position:relative;height:160px"><canvas id="quarterChart"></canvas></div>
+    </div>
+    <div class="ytabs">
+      <button class="ytab" onclick="setYear(2022)">2022</button>
+      <button class="ytab" onclick="setYear(2023)">2023</button>
+      <button class="ytab" onclick="setYear(2024)">2024</button>
+      <button class="ytab" onclick="setYear(2025)">2025</button>
+      <button class="ytab active" onclick="setYear(2026)">2026 ▾</button>
+    </div>
+    <div class="perf-body">
+      <div class="conn">
+        <div class="dot dot-err" id="connDot"></div>
+        <span id="connTxt">미연동 — ⚙ 연동설정에서 나라장터 아이디/비밀번호를 입력하세요</span>
+      </div>
+      <div class="g2b-box">
+        <div class="g2b-info">
+          <span class="g2b-icon">🏛️</span>
+          <div class="g2b-txt">
+            <h4>나라장터 계약실적검색</h4>
+            <p>로그인 → 공통 → 계약실적증명 → 계약실적검색</p>
+          </div>
+        </div>
+        <a href="https://www.g2b.go.kr" target="_blank" class="g2b-link">나라장터 바로가기 →</a>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="stat-val" id="sCount">—</div><div class="stat-unit">건</div><div class="stat-lbl">납품 건수</div></div>
+        <div class="stat"><div class="stat-val" id="sAmt" style="font-size:16px">—</div><div class="stat-unit">원</div><div class="stat-lbl">누적 매출액</div></div>
+        <div class="stat"><div class="stat-val" id="sUpd" style="font-size:13px">—</div><div class="stat-unit"></div><div class="stat-lbl">최종 조회일</div></div>
+      </div>
+      <div id="perfWrap">
+        <div class="empty"><div class="ico">📊</div>
+          <h4>납품실적 데이터 없음</h4>
+          <p>'실적 가져오기' 또는 아래 수동 입력을 이용하세요.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  </div><!-- /.layout-left -->
+  <div class="layout-right">
+  <!-- 경쟁사 월별 납품 추이 -->
+  <div class="sec-lbl">경쟁사 TOP 13 납품 추이 <span style="font-weight:400;color:var(--gray);font-size:10px">나라장터 API 실시간</span></div>
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-hdr" style="display:flex;align-items:center;justify-content:space-between">
+      <span class="card-title">📊 2026 경쟁사 월별 납품금액</span>
+      <button class="refresh-btn" onclick="fetchPerfAndChart()" id="trendRefreshBtn">🔄 실시간 조회</button>
+    </div>
+    <!-- 경쟁사 합계 요약 -->
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-bottom:1px solid var(--border)">
+      <div style="padding:10px 14px;border-right:1px solid var(--border);text-align:center">
+        <div id="compTotalAmt" style="font-size:18px;font-weight:800;color:#3B82F6">—</div>
+        <div style="font-size:10px;color:var(--gray);margin-top:2px">경쟁사 합계</div>
+      </div>
+      <div style="padding:10px 14px;border-right:1px solid var(--border);text-align:center">
+        <div id="trendAmt" style="font-size:18px;font-weight:800;color:var(--burg)">—</div>
+        <div style="font-size:10px;color:var(--gray);margin-top:2px">슈프리마</div>
+      </div>
+      <div style="padding:10px 14px;text-align:center">
+        <div id="trendDate" style="font-size:11px;font-weight:700;color:var(--burg)">—</div>
+        <div style="font-size:10px;color:var(--gray);margin-top:2px">최종 조회일</div>
+      </div>
+    </div>
+    <!-- 차트: 경쟁사 월별 추이 -->
+    <div style="padding:12px 14px 8px">
+      <div style="position:relative;height:155px"><canvas id="monthlyTrendChart"></canvas></div>
+    </div>
+    <!-- 경쟁사 매출 순위 테이블 -->
+    <div style="border-top:1px solid var(--border);padding:0 14px 10px">
+      <div style="font-size:10px;font-weight:700;color:var(--gray);padding:8px 0 4px">업체별 매출 순위 <span id="compRankNote" style="font-weight:400;color:var(--gray)">(실시간 조회 후 표시)</span></div>
+      <div id="compRankTable" data-show-all="0" style="font-size:11px">
+        <div style="color:var(--gray);padding:6px 0">🔄 실시간 조회 버튼을 클릭하면 경쟁사 데이터가 로드됩니다.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 조달청 공고 게시판 -->
+  <div class="sec-lbl">조달청 공고 · 고시</div>
+  <div class="boards">
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">📢 알림/소식 공지사항</span>
+        <button class="refresh-btn" onclick="refreshBoard('00641')">새로고침</button>
+      </div>
+      <div class="board-list" id="b-00641">
+        <div class="b-loading"><span class="sp sp-dk"></span> 불러오는 중...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">🏆 우수제품 공지사항</span>
+        <button class="refresh-btn" onclick="refreshBoard('00298')">새로고침</button>
+      </div>
+      <div class="board-list" id="b-00298">
+        <div class="b-loading"><span class="sp sp-dk"></span> 불러오는 중...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">📋 고시</span>
+        <button class="refresh-btn" onclick="refreshBoard('00030')">새로고침</button>
+      </div>
+      <div class="board-list" id="b-00030">
+        <div class="b-loading"><span class="sp sp-dk"></span> 불러오는 중...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">📝 행정예고</span>
+        <button class="refresh-btn" onclick="refreshBoard('01265')">새로고침</button>
+      </div>
+      <div class="board-list" id="b-01265">
+        <div class="b-loading"><span class="sp sp-dk"></span> 불러오는 중...</div>
+      </div>
+    </div>
+
+  </div>
+  </div><!-- /.layout-right -->
+  </div><!-- /.layout -->
+
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="overlay hi" id="detailOv">
+  <div class="modal">
+    <div class="m-hdr">
+      <span class="m-title" id="dTitle">상세 내용</span>
+      <button class="m-close" onclick="closeDetail()">✕</button>
+    </div>
+    <div class="m-body">
+      <div class="detail-date" id="dDate"></div>
+      <div id="dContent"><div class="d-loading"><span class="sp sp-dk"></span> AI 요약 생성 중...</div></div>
+    </div>
+    <div class="m-foot" style="flex-direction:column;gap:8px">
+      <div id="dLinkUrl" style="font-size:11px;color:var(--gray);word-break:break-all;display:none;
+        background:var(--gray-lt);padding:6px 8px;border-radius:6px;cursor:pointer;user-select:all"
+        onclick="copyUrl(this.textContent)" title="클릭하여 복사"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;width:100%">
+        <button class="btn btn-gray" onclick="closeDetail()">닫기</button>
+        <button id="dLink" class="btn btn-burg" onclick="openUrl()">원문 보기 →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="overlay hi" id="settingsOv">
+  <div class="modal">
+    <div class="m-hdr">
+      <span class="m-title">⚙ 나라장터 연동 설정</span>
+      <button class="m-close" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="m-body">
+      <div class="alert alert-warn">
+        ⚠ 입력 정보는 <strong>이 기기의 브라우저에만</strong> 저장됩니다. 외부 서버로 전송되지 않습니다.
+      </div>
+      <div class="fg">
+        <label>나라장터 아이디 <small style="font-weight:400">(업체 이용자)</small></label>
+        <input type="text" id="cId" placeholder="나라장터 아이디" autocomplete="off">
+      </div>
+      <div class="fg">
+        <label>비밀번호</label>
+        <input type="password" id="cPw" placeholder="비밀번호" autocomplete="new-password">
+        <div class="hint">※ 이 기기 브라우저 localStorage에만 저장됩니다.</div>
+      </div>
+      <div class="fg">
+        <label>사업자등록번호</label>
+        <input type="text" id="cBiz" placeholder="000-00-00000">
+        <div class="hint">슈프리마 기본값: 114-81-37971</div>
+      </div>
+      <div id="settingMsg"></div>
+      <div class="alert alert-info">
+        💡 <strong>자동 조회:</strong> 저장 후 '실적 가져오기'를 클릭하면 나라장터 계약실적을 자동으로 가져옵니다.
+        Chrome에서 나라장터에 이미 로그인된 상태라면 더 빠르게 동작합니다.
+      </div>
+    </div>
+    <div class="m-foot">
+      <button class="btn btn-gray" onclick="closeSettings()">취소</button>
+      <button class="btn btn-burg" onclick="saveSettings()">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="footer">마지막 업데이트: <span id="luTxt">—</span> &nbsp;·&nbsp; 슈프리마 조달팀</div>
+
+<script>
+// ═══ SEED DATA (fetched 2026-07-09, verified against live pps.go.kr) ═══
+const SEED = {
+  '00641': [
+    {title:'공공조달데이터ㆍAI 활용 창업경진대회 대면심사 결과발표',date:'2026-07-21',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607210025&key=00641'},
+    {title:'부정당업자 입찰참가자격 제한 처분(예정)에 따른 사전통지 공시송달(조달청공고 제2026-376호)',date:'2026-07-20',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607140005&key=00641'},
+    {title:'공공기관 종합청렴도 평가 관련 개인정보 제3자 제공사항 알림',date:'2026-07-15',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607150002&key=00641'},
+    {title:'부정당업자 입찰참가자격 제한 처분사전통지(공시송달)(조달청공고 제2026-367호)',date:'2026-07-15',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607100012&key=00641'},
+    {title:'조달청 민관 공동 비축 사업자 모집 공고(조달청 공고 제2026-378호)',date:'2026-07-14',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607140008&key=00641'},
+  ],
+  '00298': [
+    {title:'2026년 7월 우수제품 규격(모델) 추가 기술심의회 일정 안내',date:'2026-07-13',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607130034&key=00298'},
+    {title:'2026년 제2회 우수제품 최종 지정내역 알림',date:'2026-07-13',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607130027&key=00298'},
+    {title:'2026년 2회 우수제품 규격(모델)추가 심사결과 안내',date:'2026-06-18',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606180027&key=00298'},
+    {title:'2026년 제2회 우수제품 1차심사 결과 안내',date:'2026-06-18',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606180026&key=00298'},
+    {title:'2026년 우수제품 지정계획 2차 변경 공고(260514)',date:'2026-05-14',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2605140021&key=00298'},
+    {title:'2026년 제2회 우수제품 규격(모델) 추가 기술심의회 일정 안내',date:'2026-05-11',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2605110017&key=00298'},
+    {title:'2026년 제2회 우수제품 지정 1차(기술) 심사 일정 안내',date:'2026-05-11',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2605110016&key=00298'},
+  ],
+  '00030': [
+    {title:'용역 카탈로그계약 업무처리규정(조달청 고시 제2026-41호)',date:'2026-07-21',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607210027&key=00030'},
+    {title:'용역 다수공급자계약 업무처리규정(조달청 고시 제2026-40호)',date:'2026-07-21',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607210026&key=00030'},
+    {title:'국가종합전자조달시스템 쇼핑몰 운영규정(조달청고시 제2026-38호)',date:'2026-07-13',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607130029&key=00030'},
+    {title:'조달청 비축 원자재 외상판매 적용 이자율(조달청 고시 제2026-37호)',date:'2026-06-29',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606290020&key=00030'},
+    {title:'철근 다수공급자계약 추가특수조건(조달청 공고 제2026-322호)',date:'2026-06-29',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606290009&key=00030'},
+    {title:'조달물자 하자처리 등 사후관리에 관한 규정(조달청고시 제2026-36호)',date:'2026-06-25',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606250007&key=00030'},
+    {title:'품질보증조달물품 지정 및 관리규정(조달청고시 제2026-35호)',date:'2026-06-02',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606020006&key=00030'},
+    {title:'물품 다수공급자계약 특수조건(조달청 공고 제2026-270호)',date:'2026-06-01',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2606010007&key=00030'},
+    {title:'조달청 물품구매적격심사 세부기준(구매총괄과-3373호)',date:'2026-05-22',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2605220025&key=00030'},
+  ],
+  '01265': [
+    {title:'조달청 시설공사 관리업무 처리규정, 조달청 기술자문위원회 설치 및 운영규정 개정(안) 행정예고',date:'2026-07-16',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607160011&key=01265'},
+    {title:'조달청 단가계약 물품 의무구매 자율화 시범운영 대상(조달청공고 제2026-380호)',date:'2026-07-16',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607160009&key=01265'},
+    {title:'「불용품 처분지침」 개정(안) 행정예고(조달청 공고 제2026-379호)',date:'2026-07-15',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607150004&key=01265'},
+    {title:'「조달청 민원조정위원회 운영규정」 개정(안) 행정예고(조달청 공고 제2026-374호)',date:'2026-07-15',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607150003&key=01265'},
+    {title:'「조달청 민원조정위원회 운영규정」 개정(안) 행정예고(조달청 공고 제2026-374호)',date:'2026-07-10',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607100017&key=01265'},
+    {title:'「조달등록팀 운영규정」 개정(안) 행정예고(조달청 공고 제2026-373호)',date:'2026-07-10',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607100016&key=01265'},
+    {title:'「물품구매 공급입찰 무분별입찰 우려 품목 지정 내역」 제정(안) 행정예고',date:'2026-07-10',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607100009&key=01265'},
+    {title:'「조달청 소관 비영리법인 사무 처리 규정」 제정(안) 행정예고(조달청 공고 제2026-361호)',date:'2026-07-09',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607090006&key=01265'},
+    {title:'조달청 일반용역 적격심사 세부기준 개정(안) 행정예고',date:'2026-07-07',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607070004&key=01265'},
+    {title:'조달청 중소기업자간 경쟁물품에 대한 계약이행능력심사 세부기준 개정안 행정예고',date:'2026-07-06',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607060025&key=01265'},
+    {title:'「조달청 민관공동 비축물자 보관관리비 및 시설사용료 요율」 개정안 행정예고',date:'2026-07-06',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607060022&key=01265'},
+    {title:'「조달청 내자구매업무처리규정」개정(안) 행정예고에 대한 제출의견 처리 결과 공표',date:'2026-07-01',url:'https://www.pps.go.kr/kor/bbs/view.do?bbsSn=2607010035&key=01265'},
+  ]
+};
+
+// ═══ 2026 실적 데이터 (나라장터 특정품목 조달 내역 기준, 2026-07-10 다운로드) ═══
+// 업체: 주식회사 슈프리마, 품목: 출입통제시스템·영상감시장치·통신서버소프트웨어
+// 총 663건, 공급증감금액 합계: 7,268,175,000원
+const XLSX_2026_SEED=[{"dt":"2026/04/06","org":"행정안전부 정부청사관리본부","prod":"정부세종청사 공무직원 출퇴근 단말기 구매 설치","amt":5350000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/05","org":"한국수력원자력(주) 새울원자력본부","prod":"새울본부 OSSA동 사무실 내 출입통제장치 조달자재 구매","amt":1434000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/05","org":"한국수력원자력(주) 새울원자력본부","prod":"새울본부 OSSA동 사무실 내 출입통제장치 조달자재 구매","amt":580000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/05","org":"한국수력원자력(주) 새울원자력본부","prod":"새울본부 OSSA동 사무실 내 출입통제장치 조달자재 구매","amt":2365000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/05","org":"한국수력원자력(주) 새울원자력본부","prod":"새울본부 OSSA동 사무실 내 출입통제장치 조달자재 구매","amt":774000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/05","org":"한국수력원자력(주) 새울원자력본부","prod":"새울본부 OSSA동 사무실 내 출입통제장치 조달자재 구매","amt":6810000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/05","org":"한국수력원자력(주) 새울원자력본부","prod":"새울본부 OSSA동 사무실 내 출입통제장치 조달자재 구매","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/01/20","org":"한국수출입은행","prod":"사이버 보안관제 센터 출입통제시스템 구매","amt":116000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/20","org":"한국수출입은행","prod":"사이버 보안관제 센터 출입통제시스템 구매","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/20","org":"한국수출입은행","prod":"사이버 보안관제 센터 출입통제시스템 구매","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/20","org":"한국수출입은행","prod":"사이버 보안관제 센터 출입통제시스템 구매","amt":389000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/20","org":"한국수출입은행","prod":"사이버 보안관제 센터 출입통제시스템 구매","amt":230000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/20","org":"한국수출입은행","prod":"사이버 보안관제 센터 출입통제시스템 구매","amt":3441000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/22","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":100000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/22","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":2204000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/22","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":622000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/22","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":5000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/22","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":82026000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/24","org":"경찰청 충청북도경찰청","prod":"충주경찰서 신축 통신공사 관급자재(출입통제설비-소프트웨어)","amt":4065000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-3016000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-1804000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-1892000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-1851000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-8580000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-6440000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-1. 출입통제)","amt":-38136000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"의왕도시공사","prod":"의왕도시공사 사옥 건립공사 관급자재 조달 구매 계약(3차, 12-2. 출입통제)","amt":-2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":-232000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":-1560000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"인천광역시 동구","prod":"금창동 도시재생 뉴딜사업 공영주차장 및 생활문화센터 건립공사 관급자재(출입통제시스템) 구매","amt":170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"경찰청 충청북도경찰청","prod":"충주경찰서 신축 통신공사 관급자재(출입통제설비-추가)","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"경찰청 충청북도경찰청","prod":"충주경찰서 신축 통신공사 관급자재(출입통제설비-추가)","amt":16654000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":5000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":1872000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":7404000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":340000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":10736000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":3096000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/26","org":"국립교통재활병원","prod":"주간재활관 증축공사 통신 관급자재(관급) 출입통제시스템 구매 설치","amt":13626000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/28","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템)","amt":-2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/28","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템)","amt":-4750000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/28","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템)","amt":-211562000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/28","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템)","amt":-17025000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"대체복무생활관 출입제어 안면인식시스템 구매","amt":3494000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"대체복무생활관 출입제어 안면인식시스템 구매","amt":18228000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"대체복무생활관 출입제어 안면인식시스템 구매","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"대체복무생활관 출입제어 안면인식시스템 구매","amt":170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/01/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"대체복무생활관 출입제어 안면인식시스템 구매","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":451000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":94000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":104000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":-1851000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":-136000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"경기도 구리시","prod":"(조달)교문1동 행정복지센터 건립공사 관급자재(출입통제설비) 구매","amt":170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"해양수산부","prod":"해운항만물류정보시스템 위탁운영실 출입통제시스템 구매","amt":116000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"해양수산부","prod":"해운항만물류정보시스템 위탁운영실 출입통제시스템 구매","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"해양수산부","prod":"해운항만물류정보시스템 위탁운영실 출입통제시스템 구매","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"해양수산부","prod":"해운항만물류정보시스템 위탁운영실 출입통제시스템 구매","amt":1403000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/02","org":"육군 인사사령부","prod":"비승대 체력단련장 시설운영용 비품(TV 등 3종) 조달 구매","amt":1921000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":10161000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":1160000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":2706000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":1234000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/04","org":"화성도시공사","prod":"건설사업1부「관급자재(출입통제설비)구매[향남제약일반산업단지 복합문화센터 건립사업]」","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/02/05","org":"법무부 여수출입국.외국인사무소","prod":"보호동 2층 내부 중문 출입통제설비 조달 구매","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/05","org":"법무부 여수출입국.외국인사무소","prod":"보호동 옥상 등 출입문 출입통제설비 조달 구매","amt":104000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/05","org":"법무부 여수출입국.외국인사무소","prod":"보호동 옥상 등 출입문 출입통제설비 조달 구매","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/05","org":"법무부 여수출입국.외국인사무소","prod":"보호동 옥상 등 출입문 출입통제설비 조달 구매","amt":4086000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/05","org":"대구광역시 중구","prod":"중구 복지누리 반다비 체육센터 건립공사(통신) 관급자재(출입통제시스템) 구매","amt":5752000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/05","org":"대구광역시 중구","prod":"중구 복지누리 반다비 체육센터 건립공사(통신) 관급자재(출입통제시스템) 구매","amt":1162000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/05","org":"대구광역시 중구","prod":"중구 복지누리 반다비 체육센터 건립공사(통신) 관급자재(출입통제시스템) 구매","amt":5763000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/10","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신)_출입통제시스템","amt":2838000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/10","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신)_출입통제시스템","amt":510000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/10","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신)_출입통제시스템","amt":449000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/10","org":"부산광역시 수영구","prod":"망미 청소년탐구센터 조성사업 정보통신공사 관급자재_출입통제시스템(1)","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/02/10","org":"부산광역시 수영구","prod":"망미 청소년탐구센터 조성사업 정보통신공사 관급자재_출입통제시스템(2)","amt":116000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/10","org":"부산광역시 수영구","prod":"망미 청소년탐구센터 조성사업 정보통신공사 관급자재_출입통제시스템(2)","amt":230000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/10","org":"부산광역시 수영구","prod":"망미 청소년탐구센터 조성사업 정보통신공사 관급자재_출입통제시스템(2)","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":33120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":8418000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":2760000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":2255000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":1190000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":7540000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":2723000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":6622000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"행정안전부 정부청사관리본부 제주청사관리소","prod":"제주청사 노후 출입통제시스템 교체","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/02/13","org":"한국수력원자력(주) 월성원자력본부","prod":"ICT부 보안용카메라 등 22품목 구매(W26G023010)","amt":116000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"한국수력원자력(주) 월성원자력본부","prod":"ICT부 보안용카메라 등 22품목 구매(W26G023010)","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"한국수력원자력(주) 월성원자력본부","prod":"ICT부 보안용카메라 등 22품목 구매(W26G023010)","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":93860000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":7540000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":7667000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":1598000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":1768000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":1955000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":9872000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":3120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"문화체육관광부","prod":"국립한국문학관 건립공사 관급자재(출입통제설비) 구매","amt":38563000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"국토교통부 제주지방항공청","prod":"제주국제공항 관제동 신축사업(통신공사) 관급자재(출입통제설비) 구매","amt":28638000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"국토교통부 제주지방항공청","prod":"제주국제공항 관제동 신축사업(통신공사) 관급자재(출입통제설비) 구매","amt":1856000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"국토교통부 제주지방항공청","prod":"제주국제공항 관제동 신축사업(통신공사) 관급자재(출입통제설비) 구매","amt":7568000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"국토교통부 제주지방항공청","prod":"제주국제공항 관제동 신축사업(통신공사) 관급자재(출입통제설비) 구매","amt":1360000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"국토교통부 제주지방항공청","prod":"제주국제공항 관제동 신축사업(통신공사) 관급자재(출입통제설비) 구매","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/13","org":"국토교통부 제주지방항공청","prod":"제주국제공항 관제동 신축사업(통신공사) 관급자재(출입통제설비) 구매","amt":14350000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":8217000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":32021000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":5676000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":4180000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":211562000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/19","org":"창업진흥원","prod":"글로벌 창업허브 리모델링 공사 관급자재(출입통제시스템) 구매","amt":16344000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/20","org":"해양수산부","prod":"회의실 영상회의시스템 등 구매(방문자 관리)","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/02/20","org":"해양수산부","prod":"회의실 영상회의시스템 등 구매(방문자 관리)","amt":1129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/20","org":"해양수산부","prod":"회의실 영상회의시스템 등 구매(방문자 관리)","amt":778000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/20","org":"해양수산부","prod":"회의실 영상회의시스템 등 구매(방문자 관리)","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":-3170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":-795000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":-2758000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":-522000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":-1856000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경기도 광주시","prod":"광주 종합운동장(주경기장) 건립공사(통신) 관급자재(출입통제시스템)","amt":-420000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"한국조폐공사","prod":"ID본부 출입통제시스템 개선(디지털서비스몰)","amt":8712000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/02/23","org":"한국조폐공사","prod":"ID본부 출입통제시스템 개선(종합쇼핑몰)","amt":16216000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"한국조폐공사","prod":"ID본부 출입통제시스템 개선(종합쇼핑몰)","amt":1556000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"한국조폐공사","prod":"ID본부 출입통제시스템 개선(종합쇼핑몰)","amt":227000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경상남도 거제시","prod":"[정보통신과]정보통신 시설통합정보시스템(FMS)","amt":3494000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경상남도 거제시","prod":"[정보통신과]정보통신 시설통합정보시스템(FMS)","amt":580000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경상남도 거제시","prod":"[정보통신과]정보통신 시설통합정보시스템(FMS)","amt":1892000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경상남도 거제시","prod":"[정보통신과]정보통신 시설통합정보시스템(FMS)","amt":340000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경상남도 거제시","prod":"[정보통신과]정보통신 시설통합정보시스템(FMS)","amt":1162000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경상남도 거제시","prod":"[정보통신과]정보통신 시설통합정보시스템(FMS)","amt":13764000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/23","org":"경찰청 서울특별시경찰청 서울동작경찰서","prod":"동작경찰서 별관 구내식당 및 본관1층 지문인식기 교체비용 지급","amt":3294000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/24","org":"경찰청 서울특별시경찰청 서울동작경찰서","prod":"동작경찰서 별관 구내식당 및 본관1층 지문인식기 교체비용 지급","amt":-3294000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/24","org":"경기주택도시공사","prod":"광교 사옥 모바일 출입통제 시스템 [2025-1414, 수량추가분]","amt":49181000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/24","org":"경기주택도시공사","prod":"광교 사옥 모바일 출입통제 시스템 [2025-1414, 수량추가분]","amt":12192000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":6380000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":26015000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":4675000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":12059000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":690000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":22752000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/25","org":"한국동서발전(주) 음성건설본부","prod":"음성 파워블럭 및 야드분야 출입통제시스템 조달구매","amt":67980000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비) 구매","amt":1434000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비) 구매","amt":1972000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비) 구매","amt":902000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비) 구매","amt":7095000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비) 구매","amt":3870000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비) 구매","amt":24516000,"clsfcNm":"출입통제시스템"},{"dt":"2026/02/26","org":"(재)한국원자력환경복원연구원","prod":"중수로해체연구소 통신공사 사급자재(출입통제설비_운영SW) 구매","amt":5808000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/03","org":"화성도시공사","prod":"경기타운부 식당 근태단말기 구입","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/04","org":"인공지능산업융합사업단","prod":"인공지능집적단지 출입통제설비 게이트 구매","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/04","org":"인공지능산업융합사업단","prod":"인공지능집적단지 출입통제설비 게이트 구매","amt":8034000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/05","org":"경찰청 서울특별시경찰청 서울동작경찰서","prod":"동작서 청사 내 지문인식기 신설 및 교체 계획","amt":3294000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":5752000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":348000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":1804000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":5203000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":5368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":6256000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템 조달 구입","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/06","org":"경기도 성남시 중원구보건소","prod":"중원구보건소 출입통제시스템(통신소프트웨어) 조달 구입","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/11","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/11","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":4471000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/11","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":45628000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/11","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":13158000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/16","org":"한국공항공사 제주공항","prod":"2026년 항행통신부 1분기 저장품 구매(조달)","amt":3494000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/16","org":"한국공항공사 제주공항","prod":"2026년 항행통신부 1분기 저장품 구매(조달)","amt":5652000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/18","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/19","org":"강원특별자치도교육청 강원특별자치도동해교육지원청","prod":"관급자재 구입[묵호초 강원형 학교시설 개축 전기공사(출입통제설비)]","amt":3294000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/19","org":"강원특별자치도교육청 강원특별자치도동해교육지원청","prod":"관급자재 구입[묵호초 강원형 학교시설 개축 전기공사(출입통제설비)]","amt":232000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/19","org":"강원특별자치도교육청 강원특별자치도동해교육지원청","prod":"관급자재 구입[묵호초 강원형 학교시설 개축 전기공사(출입통제설비)]","amt":902000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/19","org":"강원특별자치도교육청 강원특별자치도동해교육지원청","prod":"관급자재 구입[묵호초 강원형 학교시설 개축 전기공사(출입통제설비)]","amt":188000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/19","org":"강원특별자치도교육청 강원특별자치도동해교육지원청","prod":"관급자재 구입[묵호초 강원형 학교시설 개축 전기공사(출입통제설비)]","amt":208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/19","org":"강원특별자치도교육청 강원특별자치도동해교육지원청","prod":"관급자재 구입[묵호초 강원형 학교시설 개축 전기공사(출입통제설비)]","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"국방부 국군조직 육군 군단 제3군단","prod":"직할부대 간부숙소 신축 관급 출입통제 설비","amt":-17492000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"국방부 국군조직 육군 군단 제3군단","prod":"직할부대 간부숙소 신축 관급 출입통제 설비","amt":-952000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"국방부 국군조직 육군 군단 제3군단","prod":"직할부대 간부숙소 신축 관급 출입통제 설비","amt":-3170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"국방부 국군조직 육군 군단 제3군단","prod":"직할부대 간부숙소 신축 관급 출입통제 설비","amt":-1590000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"국방부 국군조직 육군 군단 제3군단","prod":"직할부대 간부숙소 신축 관급 출입통제 설비","amt":-5516000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"국방부 국군조직 육군 군단 제3군단","prod":"직할부대 간부숙소 신축 관급 출입통제 설비","amt":-9944000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"경찰청 경기도남부경찰청 수원팔달경찰서","prod":"수사과 사건기록보관실 출입통제시스템 구매","amt":1531000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"경찰청 경기도남부경찰청 수원팔달경찰서","prod":"수사과 사건기록보관실 출입통제시스템 구매","amt":99000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"경찰청 경기도남부경찰청 수원팔달경찰서","prod":"수사과 사건기록보관실 출입통제시스템 구매","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/20","org":"경찰청 경기도남부경찰청 수원팔달경찰서","prod":"수사과 사건기록보관실 출입통제시스템 구매","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":812000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":3311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":595000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":1330000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":389000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"한국동서발전(주) 당진발전본부","prod":"[당진]자재창고 출입관리시스템 구매","amt":15862000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"해양수산부","prod":"영상회의시스템 및 출입통제시스템 추가 구매(출입통제시스템)","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"해양수산부","prod":"영상회의시스템 및 출입통제시스템 추가 구매(출입통제시스템)","amt":170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"해양수산부","prod":"영상회의시스템 및 출입통제시스템 추가 구매(출입통제시스템)","amt":208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"해양수산부","prod":"영상회의시스템 및 출입통제시스템 추가 구매(출입통제시스템)","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/23","org":"해양수산부","prod":"영상회의시스템 및 출입통제시스템 추가 구매(출입통제시스템)","amt":4065000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":1129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":1892000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":340000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":3096000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":690000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":8172000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(출입통제시스템) 구입","amt":681000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/24","org":"김해시도시개발공사","prod":"수소액화 테스트베드 건립사업 전기공사 관급자재(통신소프트웨어) 구입","amt":8712000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/25","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(소프트웨어)","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":5752000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":12584000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":2255000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":470000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":520000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":33583000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":6035000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":17893000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":10920000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":88572000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":25542000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":90840000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"경상북도 포항시","prod":"포항국제전시컨벤션센터 건립공사(통신) 관급자재-출입통제시스템","amt":8712000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":1387000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":8352000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":7216000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":26488000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":4760000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":15480000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":16560000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/26","org":"광주교통공사","prod":"역사 무인기능실 출입통제시스템 교체(물품)","amt":49032000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-1666000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-4438000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-417000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-3304000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-14631000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-27080000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-2784000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"국립공원공단 지리산국립공원전북사무소","prod":"2024년 지리산국립공원전북사무소 청사 신축공사(통신) 관급자재 구매","amt":-280000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 등 11종 구입","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 등 11종 구입","amt":2124000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 등 11종 구입","amt":8118000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 등 11종 구입","amt":11670000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 등 11종 구입","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 등 11종 구입","amt":318111000,"clsfcNm":"출입통제시스템"},{"dt":"2026/03/30","org":"경찰청 서울특별시경찰청","prod":"경무계 청사 출입통제시스템 통신소프트웨어 등 5종 구입","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/03/30","org":"경찰청","prod":"자치경찰운영팀 출입통제시스템(지문인식기) 구매","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"법무부 대구지방교정청 경북북부제3교도소","prod":"경북3교 전자경비 출입카드 pc교체(SP-MEFP-015)","amt":6976000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"법무부 대구지방교정청 경북북부제3교도소","prod":"경북3교 전자경비 출입카드 pc교체(지문인식)","amt":12258000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"법무부 대구지방교정청 경북북부제3교도소","prod":"경북3교 전자경비 출입카드 pc교체(컨트롤러)","amt":13420000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"행정중심복합도시건설청","prod":"2026년 행복청 물품구매(출입통제시스템)","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"행정중심복합도시건설청","prod":"2026년 행복청 물품구매(출입통제시스템)","amt":1564000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"행정중심복합도시건설청","prod":"2026년 행복청 물품구매(출입통제시스템)","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"행정중심복합도시건설청","prod":"2026년 행복청 물품구매(출입통제시스템)","amt":116000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/07","org":"행정중심복합도시건설청","prod":"2026년 행복청 물품구매(출입통제시스템)","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/08","org":"서울특별시 성북구","prod":"재난안전상황실 시스템 업그레이드를 위한 조달구매","amt":38995000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/08","org":"서울특별시 성북구","prod":"재난안전상황실 시스템 업그레이드를 위한 조달구매","amt":33000000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/08","org":"서울특별시 성북구","prod":"재난안전상황실 시스템 업그레이드를 위한 조달구매","amt":16000000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":58100000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":2320000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":4510000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":940000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":1040000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":4319000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":272000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":389000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/15","org":"통일부","prod":"국립통일정보자료센터 통신공사 관급자재(출입통제시스템) 구매","amt":2973000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 출입통제시스템 교체_제3자단가","amt":1129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 출입통제시스템 교체_제3자단가","amt":61490000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 출입통제시스템 교체_제3자단가","amt":11050000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 출입통제시스템 교체_제3자단가","amt":193200000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 출입통제시스템 교체_제3자단가","amt":10428000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비-통신소프트웨어) 구매","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":35768000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":2668000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":2706000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":564000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":624000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":4257000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":765000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":3702000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":3120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":2610000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":7620000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":1514000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/16","org":"문화체육관광부 국립중앙박물관","prod":"국립충주박물관 건립 통신공사 관급자재(출입통제설비) 구매매","amt":13764000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"법무부 서울지방교정청 춘천교도소","prod":"춘천교도소 대체복무생활관 안면인식시스템 구매","amt":5810000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"경상남도교육청 경상남도교육청교육정보원","prod":"출입통제괸리시스템 및 영상감시장치 교체를 위한 물품 구매","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"경상남도교육청 경상남도교육청교육정보원","prod":"출입통제괸리시스템 및 영상감시장치 교체를 위한 물품 구매","amt":495000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"경상남도교육청 경상남도교육청교육정보원","prod":"출입통제괸리시스템 및 영상감시장치 교체를 위한 물품 구매","amt":1419000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"경상남도교육청 경상남도교육청교육정보원","prod":"출입통제괸리시스템 및 영상감시장치 교체를 위한 물품 구매","amt":1150000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"경상남도교육청 경상남도교육청교육정보원","prod":"출입통제괸리시스템 및 영상감시장치 교체를 위한 물품 구매","amt":6810000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/21","org":"경상남도교육청 경상남도교육청교육정보원","prod":"출입통제관리시스템 통신소프트웨어 구매","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":1531000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":33870000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":3224000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":2255000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":470000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":520000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":3311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":595000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":10489000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":3440000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"충청북도 단양군","prod":"단양 디캠프 조성사업(통신)/출입통제시스템/260422","amt":2724000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"경기도 성남시 분당구","prod":"조달 구입-분당 공동구 출입통제시스템","amt":1156000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"경기도 성남시 분당구","prod":"조달 구입-분당 공동구 출입통제시스템","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"경기도 성남시 분당구","prod":"조달 구입-분당 공동구 출입통제시스템","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/23","org":"경기도 성남시 분당구","prod":"조달 구입-분당 공동구 출입통제시스템(통신소프트웨어)","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":5752000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":28652000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":45100000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":1410000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":1560000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":37840000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":6800000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":27148000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":3120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":1224000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":212036000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":15480000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":10458000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":377274000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":119105000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":4756000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":1804000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":282000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":312000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":2365000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":425000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":15425000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":5460000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":1656000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"해양경찰청","prod":"해양경찰위성센터 출입통제 설비 구매","amt":2266000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/24","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":8712000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/24","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":30976000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":27904000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":243098000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":110044000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":130870000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":526140000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":97216000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":42390000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 구매","amt":51084000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/27","org":"국군제9965부대","prod":"사령부 출입통제체계 소프트웨어 구매","amt":30976000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":4471000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":1804000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":376000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":416000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":1892000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":340000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":8052000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":2322000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":9652000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":552000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"서울특별시 서울아리수본부 암사아리수정수센터","prod":"암사아리수정수센터 출입관리시스템 구매 설치","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":4988000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":902000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":15609000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":1530000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":11040000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":1305000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-물품) 조달구매 계약","amt":39364000,"clsfcNm":"출입통제시스템"},{"dt":"2026/04/28","org":"경찰청 충청남도경찰청","prod":"계룡경찰서 신축 통신공사 관급자재(출입통제시스템-통신소프트) 조달구매 계약","amt":4065000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/05/06","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매","amt":310208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매","amt":14880000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매","amt":56760000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매","amt":10200000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매","amt":92880000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"문화체육관광부 국립국악원","prod":"청사관리 공무직 근태관리시스템 구매 설치","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"문화체육관광부 국립국악원","prod":"청사관리 공무직 근태관리시스템 구매 설치","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/06","org":"문화체육관광부 국립국악원","prod":"청사관리 공무직 근태관리시스템 구매 설치","amt":3842000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/11","org":"한국공항공사 청주공항","prod":"청주공항 출입통제 및 얼굴인식시스템 교체","amt":84675000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/11","org":"한국공항공사 청주공항","prod":"청주공항 출입통제 및 얼굴인식시스템 교체","amt":169898000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/11","org":"한국공항공사 청주공항","prod":"청주공항 출입통제 및 얼굴인식시스템 교체","amt":23784000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/11","org":"한국공항공사 청주공항","prod":"청주공항 출입통제 및 얼굴인식시스템 교체(출입통제소프트웨어)","amt":30976000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":14208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":624000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":1804000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":376000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":416000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":617000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/13","org":"한국농어촌공사 강원지역본부 원주지사","prod":"지정면 농촌중심지활성화사업 통신공사 관급자재(출입통제설비) 구매","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"ICT운영처","prod":"전력ICT 나주센터 출입통제시스템 개선 자재 구매","amt":-10062000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(통신소프트웨어)","amt":6969000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":4593000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":2178000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":7667000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":14953000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/14","org":"경상남도 고성군 농업기술센터","prod":"고성읍 중심지활성화 출입통제시스템 구입(출입통제시스템 등)","amt":1743000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/18","org":"해양수산부","prod":"부산청사 보안시설 개선을 위한 출입통제시스템 구매","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/18","org":"해양수산부","prod":"부산청사 보안시설 개선을 위한 출입통제시스템 구매","amt":116000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/18","org":"해양수산부","prod":"부산청사 보안시설 개선을 위한 출입통제시스템 구매","amt":1945000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/18","org":"해양수산부","prod":"부산청사 보안시설 개선을 위한 출입통제시스템 구매","amt":2208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/18","org":"해양수산부","prod":"부산청사 보안시설 개선을 위한 출입통제시스템 구매","amt":10948000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/18","org":"해양수산부","prod":"부산청사 보안시설 개선을 위한 출입통제시스템 구매","amt":14865000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":-595000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":-1180000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":-2835000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":-928000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경기도 하남시","prod":"위례 복합체육시설 건립공사(통신) 관급자재(출입통제설비) 구매","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경찰청 충청북도경찰청 진천경찰서","prod":"수사2,3팀 출입통제설비 시설 구매","amt":2258000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경찰청 충청북도경찰청 진천경찰서","prod":"수사2,3팀 출입통제설비 시설 구매","amt":232000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"경찰청 충청북도경찰청 진천경찰서","prod":"수사2,3팀 출입통제설비 시설 구매","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"법무부 서울지방교정청 인천구치소","prod":"2층 메인계단 출입구 자동문 설치공사(얼굴인식 단말기, 출입통제 시스템)","amt":3494000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"법무부 서울지방교정청 인천구치소","prod":"2층 메인계단 출입구 자동문 설치공사(얼굴인식 단말기, 출입통제 시스템)","amt":11304000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"법무부 서울지방교정청 인천구치소","prod":"2층 메인계단 출입구 가동문 설치공사(통신소프트웨어)","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/05/21","org":"행정안전부 정부청사관리본부 대구청사관리소","prod":"청사 출입통제시스템 노후 카드리더기 교체","amt":1129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"행정안전부 정부청사관리본부 대구청사관리소","prod":"청사 출입통제시스템 노후 카드리더기 교체","amt":1740000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/21","org":"행정안전부 정부청사관리본부 대구청사관리소","prod":"청사 출입통제시스템 노후 카드리더기 교체","amt":9384000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":5548000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":416000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":902000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":188000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/22","org":"산림청","prod":"국립새만금수목원 조성사업 관급자재(통신8차_출입통제시스템)","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"경찰청","prod":"자치경찰운영팀 출입통제시스템(지문인식기) 구매","amt":-1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"법무부 서울지방교정청 서울남부교도소","prod":"자산취득(전자경비출입통제시스템 및 관련기기 6건)","amt":1387000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"법무부 서울지방교정청 서울남부교도소","prod":"자산취득(전자경비출입통제시스템 및 관련기기 6건)","amt":53680000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"법무부 서울지방교정청 서울남부교도소","prod":"자산취득(전자경비출입통제시스템 및 관련기기 6건)","amt":15480000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"법무부 서울지방교정청 서울남부교도소","prod":"자산취득(전자경비출입통제시스템 및 관련기기 6건)","amt":142065000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"법무부 서울지방교정청 서울남부교도소","prod":"자산취득(전자경비출입통제시스템 통신소프트웨어 3건)","amt":5808000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":5000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":590000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":624000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":3390000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":510000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":2684000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":774000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/26","org":"국가유산청 한국전통문화대학교","prod":"학생생활관 출입문 자동개폐장지 구매","amt":8000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/27","org":"한국동서발전(주) 음성건설본부","prod":"음성 출입보안시설 운영용 정보통신설비 구매","amt":2905000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/27","org":"한국동서발전(주) 음성건설본부","prod":"음성 출입보안시설 운영용 정보통신설비 구매","amt":1556000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/27","org":"한국동서발전(주) 음성건설본부","prod":"음성 출입보안시설 운영용 정보통신설비 구매","amt":6798000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/27","org":"한국동서발전(주) 음성건설본부","prod":"음성 출입보안시설 운영용 정보통신설비 구매","amt":2724000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/27","org":"국군제9965부대","prod":"26년 예하부대 출입통제시스템 구매 2차","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":4693000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":928000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":3784000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":680000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":5368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":1548000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"제주특별자치도개발공사","prod":"삼다수사업장 출입통제시스템 설치","amt":6685000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"한국공항공사 제주공항","prod":"제주공항 게이트 통로 출입통제설비 추가 구매설치","amt":1387000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"한국공항공사 제주공항","prod":"제주공항 게이트 통로 출입통제설비 추가 구매설치","amt":12384000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"한국공항공사 제주공항","prod":"제주공항 게이트 통로 출입통제설비 추가 구매설치","amt":1610000,"clsfcNm":"출입통제시스템"},{"dt":"2026/05/28","org":"한국공항공사 제주공항","prod":"제주공항 게이트 통로 출입통제설비 추가 구매설치","amt":32232000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":-100000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":-2204000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":-622000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":-5000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 출입통제장비","amt":-82026000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"헌법재판소","prod":"임차청사 입주 시설공사(통신) 관급자재(출입통제 시스템) 구매","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"헌법재판소","prod":"임차청사 입주 시설공사(통신) 관급자재(출입통제 시스템) 구매","amt":2080000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"헌법재판소","prod":"임차청사 입주 시설공사(통신) 관급자재(출입통제 시스템) 구매","amt":1353000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"헌법재판소","prod":"임차청사 입주 시설공사(통신) 관급자재(출입통제 시스템) 구매","amt":7568000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"헌법재판소","prod":"임차청사 입주 시설공사(통신) 관급자재(출입통제 시스템) 구매","amt":1360000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/01","org":"헌법재판소","prod":"임차청사 입주 시설공사(통신) 관급자재(출입통제 시스템) 구매","amt":36499000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/03","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":101350000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/03","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":565000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/03","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":94000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/03","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":19350000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/03","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":11500000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/03","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":6076000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/04","org":"육군탄약지원사령부","prod":"2탄약창 SALS-K 관급자재(출입통제설비)","amt":8712000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/06/04","org":"보건복지부 오송생명과학단지지원센터","prod":"행정타운 TPS실 출입통제시스템 카드리더기 구매 설치","amt":1129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/04","org":"보건복지부 오송생명과학단지지원센터","prod":"행정타운 TPS실 출입통제시스템 카드리더기 구매 설치","amt":5916000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/04","org":"보건복지부 오송생명과학단지지원센터","prod":"행정타운 TPS실 출입통제시스템 카드리더기 구매 설치","amt":24123000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/04","org":"보건복지부 오송생명과학단지지원센터","prod":"행정타운 TPS실 출입통제시스템 카드리더기 구매 설치","amt":4335000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/04","org":"보건복지부 오송생명과학단지지원센터","prod":"행정타운 TPS실 출입통제시스템 카드리더기 구매 설치","amt":28152000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"화성도시공사","prod":"탁구운영부「사무실 및 연습장 출퇴근 기록기 구입」","amt":2724000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"전남광주통합특별시교육청 광주청사","prod":"청사 출입관리시스템 개선을 위한 지문인식기 구입","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"전남광주통합특별시교육청 광주청사","prod":"청사 출입관리시스템 개선을 위한 지문인식기 구입","amt":1419000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"전남광주통합특별시교육청 광주청사","prod":"청사 출입관리시스템 개선을 위한 지문인식기 구입","amt":3842000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"전남광주통합특별시교육청 광주청사","prod":"청사 출입관리시스템 개선을 위한 지문인식기 구입","amt":318000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"전남광주통합특별시교육청 광주청사","prod":"청사 출입관리시스템 개선을 위한 지문인식기 구입","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/06/08","org":"대통령경호처","prod":"식수관리 프로그램 구매(H/W)","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"대통령경호처","prod":"식수관리 프로그램 구매(H/W)","amt":1520000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"대통령경호처","prod":"식수관리 프로그램 구매(H/W)","amt":14982000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/08","org":"대통령경호처","prod":"식수관리 프로그램 구매(S/W)","amt":15488000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/06/09","org":"공정거래위원회","prod":"세종청사 2동 출입통제설비 구매","amt":1129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/09","org":"공정거래위원회","prod":"세종청사 2동 출입통제설비 구매","amt":348000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/09","org":"공정거래위원회","prod":"세종청사 2동 출입통제설비 구매","amt":451000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/09","org":"공정거래위원회","prod":"세종청사 2동 출입통제설비 구매","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/09","org":"공정거래위원회","prod":"세종청사 2동 출입통제설비 구매","amt":170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/09","org":"공정거래위원회","prod":"세종청사 2동 출입통제설비 구매","amt":1656000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경찰청 전북특별자치도경찰청","prod":"장수경찰서 장애인승강기 설치공사 관급자재(출입통제) 조달구매","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경찰청 전북특별자치도경찰청","prod":"장수경찰서 장애인승강기 설치공사 관급자재(출입통제) 조달구매","amt":396000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경찰청 전북특별자치도경찰청","prod":"장수경찰서 장애인승강기 설치공사 관급자재(출입통제) 조달구매","amt":690000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경찰청 전북특별자치도경찰청","prod":"장수경찰서 장애인승강기 설치공사 관급자재(출입통제) 조달구매","amt":2271000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"법무부 서울지방교정청 인천구치소","prod":"보안과 승강기 출입통제시스템 등 3종","amt":9064000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":2392000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":2255000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":470000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":520000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":4936000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":3120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":5060000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/11","org":"경기도 연천군","prod":"전곡 컬쳐스테이션 건립 통신공사 관급자재 구입(출입주차)","amt":24771000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":-580000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":-1234000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":520000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"강원특별자치도 횡성군","prod":"횡성 워케이션센터 건립공사 관급자재 (출입통제)구입","amt":946000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"경찰청 경기도남부경찰청","prod":"이천경찰서 사무동 증축공사 관급자재 출입통제 구매 - 조달3자","amt":6996000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"경찰청 경기도남부경찰청","prod":"이천경찰서 사무동 증축공사 관급자재 출입통제 구매 - 조달3자","amt":208000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"경찰청 경기도남부경찰청","prod":"이천경찰서 사무동 증축공사 관급자재 출입통제 구매 - 조달3자","amt":451000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"경찰청 경기도남부경찰청","prod":"이천경찰서 사무동 증축공사 관급자재 출입통제 구매 - 조달3자","amt":94000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"경찰청 경기도남부경찰청","prod":"이천경찰서 사무동 증축공사 관급자재 출입통제 구매 - 조달3자","amt":104000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"경찰청 경기도남부경찰청","prod":"이천경찰서 사무동 증축공사 관급자재 출입통제 구매 - 조달3자","amt":780000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"해양수산부","prod":"UNOC 준비기획단 사무실 조성공사 관련 구매(사무기기, 보안장비)","amt":312000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"해양수산부","prod":"UNOC 준비기획단 사무실 조성공사 관련 구매(사무기기, 보안장비)","amt":1419000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"해양수산부","prod":"UNOC 준비기획단 사무실 조성공사 관련 구매(사무기기, 보안장비)","amt":255000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"해양수산부","prod":"UNOC 준비기획단 사무실 조성공사 관련 구매(사무기기, 보안장비)","amt":570000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/15","org":"해양수산부","prod":"UNOC 준비기획단 사무실 조성공사 관련 구매(사무기기, 보안장비)","amt":6798000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/17","org":"행정안전부 정부청사관리본부 과천청사관리소","prod":"5문서고 방호직 복무관리시스템 단말기 구매","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/18","org":"서울시 성북구도시관리공단","prod":"성북구도시관리공단 출퇴근 관리시스템 관급자재 구매","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/18","org":"서울시 성북구도시관리공단","prod":"성북구도시관리공단 출퇴근 관리시스템 관급자재 구매","amt":21000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/19","org":"경찰청 충청북도경찰청 진천경찰서","prod":"수사2,3팀 출입통제설비 시스템 추가 구매","amt":1362000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":1387000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":1040000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":4730000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":850000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":7740000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":6129000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/23","org":"국방부 국군지휘통신사령부","prod":"MW통신반 원격관제시스템 조달 3자단가 구매","amt":8712000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":-3596000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":-68000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":-9872000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":-3157000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제)","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":1768000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":451000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":94000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":104000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":9872000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":3680000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":581000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":21792000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"지상작전사령부","prod":"26A-11-14 00부대 전기공사 관급자재(출입통제)","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제 추가 물품 구매)","amt":3536000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제 추가 물품 구매)","amt":5203000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제 추가 물품 구매)","amt":935000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제 추가 물품 구매)","amt":11700000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제 추가 물품 구매)","amt":690000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/24","org":"경찰청 대전광역시경찰청","prod":"수사동 증축 통신공사 관급자재(출입통제 추가 물품 구매)","amt":2043000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-3294000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-5220000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-5412000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-17893000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-680000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-622000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-9890000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-43000000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"한국토지주택공사 경남지역본부","prod":"진주혁신 복합문화도서관 정보통신공사 출입통제시스템 제작 및 설치","amt":-8130000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/06/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"수용동 뒷문 자동화 출입통제설비 구매","amt":1387000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"수용동 뒷문 자동화 출입통제설비 구매","amt":1856000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"수용동 뒷문 자동화 출입통제설비 구매","amt":9040000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"수용동 뒷문 자동화 출입통제설비 구매","amt":3450000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/29","org":"법무부 서울지방교정청 서울남부구치소","prod":"수용동 뒷문 자동화 출입통제설비 구매","amt":27187000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"서울특별시 강서구","prod":"출입통제시스템/강서구 통합신청사 건립공사(통신공사)/신청사 2193","amt":0,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제-디지털몰) 조달 구매","amt":2323000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":2368000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":416000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":473000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":85000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":1234000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":690000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"경찰청 전남경찰청","prod":"전남청 사건기록관 리모델링공사 관급자재(출입통제) 조달 구매","amt":5448000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/06","org":"한국중부발전(주) 신보령발전본부","prod":"대회의실 IT설비 환경 개선","amt":22000000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/06","org":"한국중부발전(주) 신보령발전본부","prod":"대회의실 IT설비 환경 개선","amt":18480000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/07","org":"경기도 동두천시","prod":"동두천 소리이음마당 조성사업 관급자재(출입통제)","amt":9032000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"경기도 동두천시","prod":"동두천 소리이음마당 조성사업 관급자재(출입통제)","amt":728000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"경기도 동두천시","prod":"동두천 소리이음마당 조성사업 관급자재(출입통제)","amt":1851000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"경기도 동두천시","prod":"동두천 소리이음마당 조성사업 관급자재(출입통제)","amt":3120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"경기도 동두천시","prod":"동두천 소리이음마당 조성사업 관급자재(출입통제)","amt":311000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"경기도 동두천시","prod":"동두천 소리이음마당 조성사업 관급자재(출입통제)","amt":860000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"한국수력원자력(주)한빛원자력본부","prod":"Y26G220010, 제3발전소 안전부, 윤학재, 슈프리마, 출입통제시스템 외 1품목","amt":2332000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"한국수력원자력(주)한빛원자력본부","prod":"Y26G220010, 제3발전소 안전부, 윤학재, 슈프리마, 출입통제시스템 외 1품목","amt":4086000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/07","org":"한국중부발전(주) 신보령발전본부","prod":"CHB제어실 CCTV 모니터링시스템 개선","amt":114300000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/07","org":"한국중부발전(주) 신보령발전본부","prod":"CHB제어실 CCTV 모니터링시스템 개선","amt":55000000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/07","org":"한국중부발전(주) 신보령발전본부","prod":"CHB제어실 CCTV 모니터링시스템 개선","amt":10560000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/07","org":"한국중부발전(주) 신보령발전본부","prod":"CHB제어실 CCTV 모니터링시스템 개선","amt":20000000,"clsfcNm":"통신서버소프트웨어"},{"dt":"2026/07/07","org":"한국수력원자력(주)한빛원자력본부","prod":"Y26G221010, 제1발전소 안전부, 김진곤, 슈프리마, 출입통제시스템 1품목","amt":2332000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"문화체육관광부 국립국악고등학교","prod":"국립국악고등학교 우륵당 출입통제시스템 설치 공사","amt":1647000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"문화체육관광부 국립국악고등학교","prod":"국립국악고등학교 우륵당 출입통제시스템 설치 공사","amt":348000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"문화체육관광부 국립국악고등학교","prod":"국립국악고등학교 우륵당 출입통제시스템 설치 공사","amt":2838000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"문화체육관광부 국립국악고등학교","prod":"국립국악고등학교 우륵당 출입통제시스템 설치 공사","amt":510000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"문화체육관광부 국립국악고등학교","prod":"국립국악고등학교 우륵당 출입통제시스템 설치 공사","amt":3785000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"한국수력원자력(주)한빛원자력본부","prod":"Y26G228010, 제2발전소 안전부, 박대혁, 슈프리마, 키카드리더기 외 3품목","amt":2332000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"한국수력원자력(주)한빛원자력본부","prod":"Y26G228010, 제2발전소 안전부, 박대혁, 슈프리마, 키카드리더기 외 3품목","amt":4086000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":4819000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":3120000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":451000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":6622000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":565000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":6170000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":26840000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/09","org":"경찰청 인천광역시경찰청","prod":"인천검단경찰서 신축사업 관급자재(출입통제설비)","amt":23610000,"clsfcNm":"출입통제시스템"},{"dt":"2026/06/25","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 통제식회전문 교체","amt":299530000,"clsfcNm":"출입통제시스템"},{"dt":"2026/07/02","org":"행정안전부 정부청사관리본부","prod":"2026년 정부세종청사 노후 통제식회전문 교체","amt":0,"clsfcNm":"출입통제시스템"}];
+
+// ═══ STATE ═══
+let cYear=2026, perfData={}, creds={};
+const HIST={2022:{cnt:142,amt:6593514980},2023:{cnt:195,amt:4868071970},2024:{cnt:239,amt:8404130720},2025:{cnt:294,amt:11791344960}};
+// 2026년 슈프리마 계약실적 (분기별 확정치 — 사용자 제공)
+const SUP_2026_Q={Q1:{cnt:395,amt:2626659830},Q2:{cnt:501,amt:5227678540}};
+// 경쟁사 23개사 사업자번호
+const COMP_BIZNOS=['1328612506','1138618789','1148199927','1048157634','4168144274',
+  '3128155450','1058665689','1078624267','1308641567','2298134357',
+  '4028147350','1228643768','2148632482','1058728982','1388195849',
+  '1388150425','6098162122','1348668520','5018123048','1068656301',
+  '6308701136','1138645971','4038132904'];
+
+// 경쟁사 2026년 1~6월 계약실적 (사용자 제공)
+const COMP_H1_2026={
+  '1328612506':{name:'그린아이티코리아', amt:7135869678},
+  '1138618789':{name:'이노뎁',          amt:24986673860},
+  '1148199927':{name:'인텔리빅스',      amt:18252844450},
+  '1048157634':{name:'쿠도커뮤니케이션',amt:2659192340},
+  '4168144274':{name:'세오',            amt:8649922344},
+  '3128155450':{name:'주식회사센텍',    amt:8513742021},
+  '1058665689':{name:'경림이앤지',      amt:5607441000},
+  '1078624267':{name:'다누시스',        amt:2918911090},
+  '1308641567':{name:'두원전자통신',    amt:9397896138},
+  '2298134357':{name:'디라직',          amt:13870870150},
+  '4028147350':{name:'렉스젠',          amt:13388294770},
+  '1228643768':{name:'비알인포텍',      amt:25538276380},
+  '2148632482':{name:'시큐인포',        amt:11032840967},
+  '1058728982':{name:'앤다스',          amt:4207398531},
+  '1388195849':{name:'에스카',          amt:10949144900},
+  '1388150425':{name:'유니와이드',      amt:10106393000},
+  '6098162122':{name:'인포스텍',        amt:6353278390},
+  '1348668520':{name:'지인테크',        amt:7487848271},
+  '5018123048':{name:'진명아이앤씨',    amt:4651925028},
+  '1068656301':{name:'티제이원',        amt:1631968980},
+  '6308701136':{name:'펜타게이트',      amt:5914166170},
+  '1138645971':{name:'포딕스시스템',    amt:19323783664},
+  '4038132904':{name:'홀석',            amt:20344675411},
+};
+
+// in-memory store (localStorage blocked in artifact env)
+const _store={'sup_lu':'2026-07-09 현재'};
+const ls=(k,v)=>v===undefined?(_store[k]??null):(_store[k]=v,v);
+
+// ═══ INIT ═══
+function init(){
+  try{creds=JSON.parse(ls('sup_creds')||'{}')}catch(e){creds={}}
+  try{perfData=JSON.parse(ls('sup_perf')||'{}')}catch(e){perfData={}}
+  // 2026년 저장 데이터 없으면 XLSX SEED로 초기화
+  if(!perfData[2026]||!perfData[2026].length){
+    perfData[2026]=XLSX_2026_SEED;
+    ls('sup_lu','2026-07-10 (나라장터 보고서)');
+  }
+  ls('sup_artifact_url', window.location.href);
+  if(!ls('sup_lu'))ls('sup_lu','2026-07-09 현재');
+  updateConnUI();
+  Object.keys(SEED).forEach(k=>renderBoard(k,SEED[k]));
+  renderYearSummary();
+  renderPerf(cYear);
+  // 통계 즉시 표시 (Chart.js 불필요)
+  (function(){
+    const supItems=perfData[2026]||XLSX_2026_SEED||[];
+    const supTotal=supItems.reduce((s,d)=>s+(d.amt||0),0);
+    const el=id=>document.getElementById(id);
+    if(el('trendAmt'))el('trendAmt').textContent=(supTotal/1e8).toFixed(1)+'억원';
+    if(el('trendDate'))el('trendDate').textContent=ls('sup_lu')||'SEED';
+    // H1 데이터 즉시 로드 (페이지 로드 시 바로 표시)
+    loadCompH1();
+    const h1Total=Object.values(compData).reduce((s,d)=>s+(d.h1Amt||0),0);
+    if(el('compTotalAmt'))el('compTotalAmt').textContent=h1Total>0?(h1Total/1e8).toFixed(1)+'억원(1~6월)':'조회 전';
+    if(el('trendDate'))el('trendDate').textContent='1~6월 확정 · 7월은 실시간 조회 클릭';
+  })();
+  renderCompRankTable(); // 캐시 있으면 즉시 표시, 없으면 "조회 전"
+  // Chart.js가 로드된 후 차트 렌더링
+  if(typeof Chart!=='undefined'){renderYearChart();renderQuarterChart();renderMonthlyTrendChart();}
+  else{const s=document.querySelector('script[src*="chart"]');if(s)s.addEventListener('load',()=>{renderYearChart();renderQuarterChart();renderMonthlyTrendChart();});}
+  const lu=ls('sup_lu');
+  document.getElementById('luTxt').textContent=lu||'—';
+  Object.keys(SEED).forEach((k,i)=>setTimeout(()=>refreshBoard(k,true),1500+i*2000));
+}
+
+// ═══ BOARDS ═══
+function renderBoard(key,items){
+  const el=document.getElementById('b-'+key);
+  if(!items||!items.length){el.innerHTML='<div class="b-loading">데이터 없음</div>';return}
+  // 최신 날짜 기준 내림차순 정렬
+  const sorted=[...items].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
+  el.innerHTML=sorted.map(it=>`
+    <div class="b-item" onclick='openDetail(${JSON.stringify(it.title)},${JSON.stringify(it.date)},${JSON.stringify(it.url)})'>
+      <div class="b-dot"></div>
+      <div class="b-body">
+        <div class="b-title">${esc(it.title)}</div>
+        <div class="b-date">${it.date}</div>
+      </div>
+    </div>`).join('');
+}
+
+async function refreshBoard(key,silent=false){
+  const el=document.getElementById('b-'+key);
+  if(!silent)el.innerHTML='<div class="b-loading"><span class="sp sp-dk"></span> 불러오는 중...</div>';
+  const ppsUrl=`https://www.pps.go.kr/kor/bbs/list.do?key=${key}&pageNo=1`;
+
+  // 1순위: 브라우저 CORS 프록시 (직접 fetch 가능)
+  try{
+    const proxy=`https://corsproxy.io/?url=${encodeURIComponent(ppsUrl)}`;
+    const resp=await fetch(proxy,{signal:AbortSignal.timeout(8000)});
+    if(!resp.ok)throw new Error('proxy '+resp.status);
+    const html=await resp.text();
+    const items=parseHtml(html,key);
+    if(items.length>=3){renderBoard(key,items);return}
+    throw new Error('parse');
+  }catch(e1){
+    // 2순위: Cowork callMcpTool (Cowork 앱 내)
+    try{
+      if(typeof window.cowork==='undefined')throw new Error('no-cowork');
+      const r=await window.cowork.callMcpTool('mcp__workspace__web_fetch',
+        {url:ppsUrl+'&_t='+Date.now()});
+      const md=r.content?.[0]?.text||'';
+      if(!md||md.length<80)throw new Error('empty');
+      const items=parseMd(md,key);
+      if(items.length>=3){renderBoard(key,items);return}
+      throw new Error('parse');
+    }catch(e2){
+      // 3순위: SEED
+      renderBoard(key,SEED[key]);
+    }
+  }
+}
+
+// HTML 파싱 (CORS 프록시 응답)
+function parseHtml(html,key){
+  const BASE='https://www.pps.go.kr';
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const items=[];
+  for(const tr of doc.querySelectorAll('table tbody tr')){
+    const tds=[...tr.querySelectorAll('td')];
+    if(tds.length<2)continue;
+    // 제목 td: a 태그 포함
+    const a=[...tds].map(td=>td.querySelector('a')).find(a=>a);
+    if(!a)continue;
+    const title=(a.textContent||'').trim();
+    if(title.length<2||['번호','제목'].includes(title))continue;
+    // bbsSn: onclick="fn_view('NNNN','KEY')"
+    const oc=a.getAttribute('onclick')||a.getAttribute('href')||'';
+    const snm=oc.match(/fn_view\s*\(\s*['"](\d+)['"]/);
+    const url=snm
+      ?`${BASE}/kor/bbs/view.do?bbsSn=${snm[1]}&key=${key}`
+      :`${BASE}/kor/bbs/list.do?key=${key}`;
+    // 날짜: YYYY-MM-DD 형식 td
+    const dateTd=tds.find(td=>/^\d{4}-\d{2}-\d{2}$/.test(td.textContent.trim()));
+    const date=dateTd?dateTd.textContent.trim():'';
+    items.push({title,date,url});
+    if(items.length>=7)break;
+  }
+  return items;
+}
+
+function parseMd(md,key){
+  const items=[],BASE='https://www.pps.go.kr';
+  for(const line of md.split('\n')){
+    if(!line.includes('|'))continue;
+    const cells=line.split('|').slice(1,-1).map(c=>c.trim());
+    if(cells.length<2)continue;
+    const c0=cells[0],c1=cells[1]||'';
+    if(!/^\d+$/.test(c0)&&!c0.includes('!['))continue;
+    const tm=c1.match(/\[([^\]]+)\]\(([^)]+)\)/);
+    if(!tm||tm[1].trim().length<2)continue;
+    const title=tm[1].trim();
+    if(['번호','제목','---'].some(x=>title.includes(x)))continue;
+    const dm=line.match(/(\d{4}-\d{2}-\d{2})/);
+    const href=tm[2]||'';
+    let url=`${BASE}/kor/bbs/list.do?key=${key}`;
+    if(href.includes('/kor/bbs/view.do')){
+      url=href.startsWith('http')?href:BASE+href;
+    } else {
+      const fdm=line.match(/fileDown\.do[^?]*\?[^|]*key=20(\d{10})/);
+      if(fdm) url=`${BASE}/kor/bbs/view.do?bbsSn=${fdm[1]}&key=${key}`;
+    }
+    items.push({title,date:dm?dm[1]:'',url});
+    if(items.length>=7)break;
+  }
+  return items;
+}
+
+// ═══ DETAIL MODAL ═══
+async function openDetail(title,date,url){
+  document.getElementById('dTitle').textContent=title;
+  document.getElementById('dDate').textContent=date;
+  window._detailUrl=url;
+  const urlEl=document.getElementById('dLinkUrl');
+  urlEl.textContent=url;
+  urlEl.style.display='block';
+  document.getElementById('dContent').innerHTML='<div class="d-loading"><span class="sp sp-dk"></span> AI 요약 생성 중...</div>';
+  document.getElementById('detailOv').classList.remove('hi');
+  try{
+    let body='';
+    if(url.includes('view.do')){
+      const r=await window.cowork.callMcpTool('mcp__workspace__web_fetch',{url});
+      body=r.content?.[0]?.text||'';
+    }
+    const sum=await window.cowork.askClaude(
+      `조달청 공고/고시 핵심 내용을 3~5문장으로 한국어 요약하세요. 내용이 없으면 제목 기반으로 설명하세요.\n제목: ${title}\n날짜: ${date}\n\n${body}`,
+      body?[body]:[]
+    );
+    document.getElementById('dContent').innerHTML=`<div class="summary">${sum.replace(/\n/g,'<br>')}</div>`;
+  }catch(e){
+    document.getElementById('dContent').innerHTML=`<div class="summary">${esc(title)}</div>`;
+  }
+}
+function closeDetail(){document.getElementById('detailOv').classList.add('hi')}
+function openUrl(){
+  const url=window._detailUrl;if(!url||url==='#')return;
+  const w=window.open(url,'_blank','noopener,noreferrer');
+  if(!w){
+    // 팝업 차단 시 현재 창에서 이동
+    window.location.href=url;
+  }
+}
+function copyUrl(url){
+  if(!url)return;
+  if(navigator.clipboard){
+    navigator.clipboard.writeText(url).then(()=>{
+      const el=document.getElementById('dLinkUrl');
+      const orig=el.textContent;
+      el.textContent='✅ 복사됨!';
+      setTimeout(()=>{el.textContent=orig},1500);
+    });
+  }else{
+    const ta=document.createElement('textarea');
+    ta.value=url;document.body.appendChild(ta);ta.select();
+    document.execCommand('copy');document.body.removeChild(ta);
+  }
+}
+
+// ═══ SETTINGS ═══
+function openSettings(){
+  document.getElementById('cId').value=creds.id||'';
+  document.getElementById('cPw').value=creds.pw||'';
+  document.getElementById('cBiz').value=creds.biz||'114-81-37971';
+  document.getElementById('settingMsg').innerHTML='';
+  document.getElementById('settingsOv').classList.remove('hi');
+}
+function closeSettings(){document.getElementById('settingsOv').classList.add('hi')}
+
+function saveSettings(){
+  const id=document.getElementById('cId').value.trim();
+  const pw=document.getElementById('cPw').value;
+  const biz=document.getElementById('cBiz').value.trim();
+  if(!id||!pw){
+    document.getElementById('settingMsg').innerHTML='<div class="alert alert-err">아이디와 비밀번호를 입력하세요.</div>';
+    return;
+  }
+  creds={id,pw,biz:biz||'114-81-37971'};
+  ls('sup_creds',JSON.stringify(creds));
+  document.getElementById('settingMsg').innerHTML='<div class="alert alert-ok">✅ 저장되었습니다.</div>';
+  updateConnUI();
+  setTimeout(closeSettings,1200);
+}
+
+function updateConnUI(){
+  const dot=document.getElementById('connDot');
+  const txt=document.getElementById('connTxt');
+  const lu=ls('sup_lu');
+  if(lu&&lu.includes('자동조회')){
+    dot.className='dot dot-ok';
+    txt.textContent=`공공데이터포털 API 연동 · 마지막 조회: ${lu}`;
+  }else{
+    dot.className='dot dot-wait';
+    txt.textContent=`공공데이터포털 API 연동됨 · '실적 가져오기' 클릭 시 슈프리마 계약실적 자동 조회`;
+  }
+}
+
+// ═══ G2B 공공데이터포털 API ═══
+// 조달청_종합쇼핑몰 품목정보 서비스 (데이터ID: 15129471)
+// getDlvrReqInfoList: 납품요구 정보, 품목코드 기준 필터링
+const G2B_API_KEY='4ec4978ecf3b2ec32b6c4d9f781e0483f5f6d6faed2ba9b372b4eed039dbccc2';
+const G2B_BASE='https://apis.data.go.kr/1230000/ao/CntrctInfoService'; // 참조용
+const MALL_BASE='https://apis.data.go.kr/1230000/at/ShoppingMallPrdctInfoService';
+// 슈프리마 관련 품목코드 (조달청 종합쇼핑몰 기준)
+// 46171619: 출입통제시스템, 46171622: 영상감시장치, 43232902: 통신서버소프트웨어
+const SUPREMA_PRDCT_CODES=new Set(['46171619','46171622','43232902']);
+
+// corpList 파싱: "[순번^구분^계약형태^업체명^대표자^국적^지분율^업체명2^^사업자번호]"
+function _parseCorpList(corpList){
+  if(!corpList)return[];
+  return String(corpList).replace(/^\[|\]$/g,'').split('],[').map(s=>{
+    const p=s.split('^');
+    return {name:p[3]||'', bizNo:p[8]||'', share:p[6]||''};
+  });
+}
+
+function _isSuprema(corpList){
+  const corps=_parseCorpList(corpList);
+  return corps.some(c=>
+    c.name.includes('슈프리마')||c.name.includes('Suprema')||c.name.includes('SUPREMA')
+    ||c.bizNo==='1148152717'
+  );
+}
+
+// 새 API 응답 파싱 (getCntrctInfoListThng 기준 필드명)
+function _parseNewApiItems(items){
+  const arr=Array.isArray(items)?items:[items];
+  return arr.filter(it=>it&&it.cntrctNm).map(it=>{
+    // cntrctCnclsDate: "2026-01-15" 형식
+    const dt=(it.cntrctCnclsDate||it.cntrctDate||'').replace(/-/g,'/');
+    // dminsttList: "[순번^기관코드^기관명^...]"
+    let org='—';
+    if(it.dminsttList){
+      const m=String(it.dminsttList).match(/\^([^\^]+)\^/);
+      if(m)org=m[1];
+    }else if(it.cntrctInsttNm){org=it.cntrctInsttNm;}
+    const amt=parseInt(it.totCntrctAmt||it.thtmCntrctAmt||'0',10);
+    return {prod:it.cntrctNm||'—',org,dt,amt,status:'계약완료'};
+  }).filter(d=>d.dt);
+}
+
+// ═══ PERF FETCH ═══
+// 데이터 출처: data.g2b.go.kr 특정품목 조달 내역 (로그인 필요)
+// 자동 업데이트: python g2b_auto.py 실행 → dashboard.html SEED 갱신
+// 이 버튼은 보조 API 조회 (종합쇼핑몰 납품요구, 슈프리마 직접분)
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+async function fetchWithRetry(url,retries=2,delay=1500){
+  for(let i=0;i<=retries;i++){
+    try{
+      const resp=await fetch(url);
+      if(resp.status===429){
+        // 429: 잠시 후 재시도 (지수 백오프)
+        if(i<retries){await sleep(delay*(i+1));continue;}
+        return {ok:false,status:429};
+      }
+      return resp;
+    }catch(e){
+      if(i<retries){await sleep(800);continue;}
+      throw e;
+    }
+  }
+}
+
+// ══════════════════════════════════════════════════
+// 슈프리마 실적 가져오기 (실적 가져오기 버튼 전용)
+// ══════════════════════════════════════════════════
+async function fetchPerf(){
+  const btn=document.getElementById('fetchBtn');
+  btn.innerHTML='<span class="sp"></span>조회 중...';
+  btn.disabled=true;
+  const connDot=document.getElementById('connDot');
+  const connTxt=document.getElementById('connTxt');
+
+  try{
+    const today=new Date();
+    const year=cYear;
+    const pad2=n=>String(n).padStart(2,'0');
+    const curMon=today.getMonth();
+    const endMon=year===today.getFullYear()?curMon:11;
+    const mm=pad2(curMon+1);
+
+    // ── 1~전월: SEED에서 직접 로드 ──
+    let supremaItems=[];
+    if(typeof XLSX_2026_SEED!=='undefined'&&XLSX_2026_SEED.length>0){
+      for(let m=0;m<curMon;m++){
+        const mStr=`${year}/${pad2(m+1)}`;
+        supremaItems=supremaItems.concat(XLSX_2026_SEED.filter(it=>(it.dt||'').startsWith(mStr)));
+      }
+    }
+
+    // ── 현재 월: 월별 쿼리 + 순차 페이징 (rate limit 회피) ──
+    const SUP_BIZNO='4318700369';
+    const ROWS=1000;
+    const bgnDate=`${year}${mm}01`;
+    const endDate=`${year}${mm}${pad2(today.getDate())}`;
+    const mkUrl=pg=>`${MALL_BASE}/getDlvrReqInfoList?ServiceKey=${G2B_API_KEY}&numOfRows=${ROWS}&pageNo=${pg}&type=json&inqryDiv=1&inqryBgnDate=${bgnDate}&inqryEndDate=${endDate}`;
+    const fetchPage=async pg=>{
+      try{const r=await fetchWithRetry(mkUrl(pg),1,3000);if(!r||!r.ok){console.warn(`[sup p${pg}] status:${r?.status}`);return null;}return JSON.parse(await r.text());}catch(e){console.warn(`[sup p${pg}] err:${e.message}`);return null;}
+    };
+
+    let curMonSrc='XLSX보고서기준';
+    let curItems=[];
+    let apiCallCount=0;
+
+    const data1=await fetchPage(1);
+    apiCallCount++;
+    if(data1?.response?.body){
+      const tc=parseInt(data1.response.body.totalCount||'0',10);
+      const totalPages=Math.ceil(tc/ROWS)||1;
+      console.log(`[sup] ${mm}월 totalCount=${tc}, pages=${totalPages}`);
+      connTxt.textContent=`슈프리마 ${year}.${mm} ${tc}건 순차 조회 중 (1/${totalPages}p)...`;
+
+      const processItems=pages=>{
+        for(const d of pages){
+          if(!d?.response?.body)continue;
+          let items=d.response.body.items;
+          if(!items)continue;
+          if(!Array.isArray(items))items=[items];
+          for(const it of items){
+            const biz=(it.corpBizno||'').replace(/-/g,'');
+            const nm=it.corpNm||'';
+            if(biz===SUP_BIZNO||nm.includes('슈프리마')){
+              curItems.push({
+                dt:(it.dlvrReqRcptDate||'').replace(/-/g,'/'),
+                org:it.dminsttNm||'—',
+                amt:parseInt(it.dlvrReqAmt||'0',10),
+                prod:it.rprsntPrdctClsfcNoNm||it.dlvrReqNm||'—',
+                clsfcNm:it.rprsntPrdctClsfcNoNm||'종합쇼핑몰'
+              });
+            }
+          }
+        }
+      };
+      processItems([data1]);
+
+      // 순차적으로 나머지 페이지 조회
+      for(let pg=2;pg<=totalPages;pg++){
+        await sleep(400);
+        const dp=await fetchPage(pg);
+        apiCallCount++;
+        if(dp){
+          processItems([dp]);
+          connTxt.textContent=`슈프리마 ${year}.${mm} 순차 조회 중 (${pg}/${totalPages}p) · ${curItems.length}건 발견`;
+        }
+      }
+    }
+    console.log(`[sup] ${mm}월 슈프리마 건수:${curItems.length} (API ${apiCallCount}회)`);
+
+    // API 성공 시 캐시 저장 후 합산; 0건이면 SEED 폴백
+    if(curItems.length>0){
+      supremaItems=supremaItems.concat(curItems);
+      curMonSrc=`API(${curItems.length}건)`;
+      try{ls(`sup_c_${year}_${mm}`,JSON.stringify(curItems));}catch(e){}
+    }else{
+      // API 0건 → 해당 월 SEED 데이터 폴백
+      const seedCur=typeof XLSX_2026_SEED!=='undefined'
+        ?XLSX_2026_SEED.filter(it=>(it.dt||'').startsWith(`${year}/${mm}`))
+        :[];
+      supremaItems=supremaItems.concat(seedCur);
+      curMonSrc=`XLSX보고서기준(${seedCur.length}건)`;
+      console.log(`[fetchPerf] ${mm}월 API 0건 → SEED폴백 ${seedCur.length}건`);
+    }
+
+    const ts=new Date().toLocaleString('ko-KR');
+    if(supremaItems.length>0){
+      savePerfData(supremaItems);
+      connDot.className='dot dot-ok';
+      const totalAmt=supremaItems.reduce((s,d)=>s+(d.amt||0),0);
+      const srcLabel=curItems.length>0?`${mm}월:API(${curItems.length}건)`:`${mm}월:XLSX보고서기준`;
+      connTxt.textContent=`슈프리마 ${supremaItems.length}건 / ${(totalAmt/1e8).toFixed(1)}억원 · ${srcLabel} · ${ts}`;
+      ls('sup_lu',`나라장터 XLSX 기준 ${ts}`);
+      document.getElementById('luTxt').textContent=ls('sup_lu');
+      renderPerf(year); renderYearSummary(); renderYearChart(); renderQuarterChart(); renderMonthlyTrendChart();
+    }else{
+      connDot.className='dot dot-err';
+      connTxt.textContent=`데이터 없음`;
+    }
+  }catch(e){
+    document.getElementById('connDot').className='dot dot-err';
+    document.getElementById('connTxt').textContent='조회 오류: '+(e.message||e);
+  }
+  btn.innerHTML='🔄 실적 가져오기';
+  btn.disabled=false;
+}
+
+// ══════════════════════════════════════════════════
+// 경쟁사 실시간 조회 (실시간 조회 버튼 전용)
+// ══════════════════════════════════════════════════
+// H1 데이터를 compData에 로드
+function loadCompH1(){
+  for(const [biz,d] of Object.entries(COMP_H1_2026)){
+    if(!compData[biz])compData[biz]={name:d.name,monthly:{},monthlyCnt:{},total:0,totalCnt:0};
+    compData[biz].name=d.name;
+    compData[biz].h1Amt=d.amt;  // 1~6월 확정 금액
+    // total = h1 + 7월 API (초기값은 h1만)
+    compData[biz].total=d.amt+(compData[biz].monthly['07']||0);
+  }
+}
+
+async function fetchCompData(){
+  const btn=document.getElementById('trendRefreshBtn');
+  btn.disabled=true;
+
+  try{
+    const today=new Date();
+    const year=cYear;
+    const pad2=n=>String(n).padStart(2,'0');
+    const curMNum=today.getMonth()+1; // 현재 월 (숫자)
+    const ROWS=1000;
+    const getBizno=it=>(it.corpBizno||it.bizNo||it.bizno||it.entprsrBizNo||it.crno||'').replace(/-/g,'');
+
+    // H1 데이터 먼저 로드 (1~6월 확정)
+    loadCompH1();
+
+    // 7월~현재월 데이터 초기화
+    for(let mNum=7;mNum<=curMNum;mNum++){
+      const mm=pad2(mNum);
+      for(const biz of Object.keys(compData)){
+        delete compData[biz].monthly[mm];
+        delete compData[biz].monthlyCnt[mm];
+      }
+    }
+
+    let apiOk=false;
+    // 7월~현재월 순차 조회
+    for(let mNum=7;mNum<=curMNum;mNum++){
+      const mm=pad2(mNum);
+      const isLast=mNum===curMNum;
+      const bgnDate=`${year}${mm}01`;
+      // 과거월: 말일까지 / 현재월: 오늘까지
+      const lastDay=isLast?today.getDate():new Date(year,mNum,0).getDate();
+      const endDate=`${year}${mm}${pad2(lastDay)}`;
+
+      btn.innerHTML=`<span class="sp"></span>${mNum}월 조회 중...`;
+
+      const fetchPage=async pg=>{
+        const url=`${MALL_BASE}/getDlvrReqInfoList?ServiceKey=${G2B_API_KEY}&numOfRows=${ROWS}&pageNo=${pg}&type=json&inqryDiv=1&inqryBgnDate=${bgnDate}&inqryEndDate=${endDate}`;
+        try{
+          const r=await fetchWithRetry(url,1,4000);
+          if(!r||!r.ok){console.warn(`[comp ${mm} p${pg}] status:${r?.status}`);return null;}
+          return JSON.parse(await r.text());
+        }catch(e){console.warn(`[comp ${mm} p${pg}] ${e.message}`);return null;}
+      };
+
+      const processPage=d=>{
+        if(!d?.response?.body)return;
+        let items=d.response.body.items;
+        if(!items)return;
+        if(!Array.isArray(items))items=[items];
+        for(const it of items){
+          const biz=getBizno(it);
+          if(!COMP_BIZNOS.includes(biz))continue;
+          const amt=parseInt(it.dlvrReqAmt||'0',10);
+          if(!compData[biz])compData[biz]={name:it.corpNm||biz,monthly:{},monthlyCnt:{},h1Amt:0,total:0,totalCnt:0};
+          compData[biz].monthly[mm]=(compData[biz].monthly[mm]||0)+amt;
+          compData[biz].monthlyCnt[mm]=(compData[biz].monthlyCnt[mm]||0)+1;
+        }
+      };
+
+      const d1=await fetchPage(1);
+      if(d1?.response?.body){
+        apiOk=true;
+        const tc=parseInt(d1.response.body.totalCount||'0',10);
+        const totalPages=Math.ceil(tc/ROWS)||1;
+        console.log(`[comp] ${mm}월 totalCount=${tc}, pages=${totalPages}`);
+        processPage(d1);
+        for(let pg=2;pg<=totalPages;pg++){
+          await sleep(400);
+          const dp=await fetchPage(pg);
+          if(dp){processPage(dp);}
+          btn.innerHTML=`<span class="sp"></span>${mNum}월 (${pg}/${totalPages}p)`;
+        }
+      }else{
+        console.warn(`[comp] ${mm}월 API 응답 없음`);
+      }
+    }
+
+    if(!apiOk){
+      if(el('trendDate'))el('trendDate').textContent='API 응답 없음 — 공공데이터포털 점검 중일 수 있습니다';
+      btn.innerHTML='🔄 실시간 조회';btn.disabled=false;return;
+    }
+
+    // total 재집계 (1~6월 확정 + 7월~현재 API)
+    for(const biz of Object.keys(compData)){
+      const d=compData[biz];
+      let addAmt=0,addCnt=0;
+      for(let mNum=7;mNum<=curMNum;mNum++){
+        const mm=pad2(mNum);
+        addAmt+=(d.monthly[mm]||0);
+        addCnt+=(d.monthlyCnt[mm]||0);
+      }
+      d.total=(d.h1Amt||0)+addAmt;
+      d.totalCnt=addCnt;
+    }
+
+    const compTotal=Object.values(compData).reduce((s,d)=>s+(d.total||0),0);
+    const ts=new Date().toLocaleString('ko-KR');
+    const rangeLabel=curMNum>7?`7~${curMNum}월 API`:'7월 API';
+    if(el('compTotalAmt'))el('compTotalAmt').textContent=(compTotal/1e8).toFixed(1)+'억원';
+    if(el('trendDate'))el('trendDate').textContent=`1~6월 확정 + ${rangeLabel} · ${ts}`;
+    console.log(`[comp] 완료: ${Object.keys(compData).filter(b=>compData[b].total>0).length}개사 ${(compTotal/1e8).toFixed(1)}억원`);
+
+    renderCompRankTable();
+    renderMonthlyTrendChart();
+  }catch(e){
+    console.error('경쟁사 조회 오류:', e);
+    if(el('trendDate'))el('trendDate').textContent=`오류: ${e.message}`;
+  }
+  btn.innerHTML='🔄 실시간 조회';
+  btn.disabled=false;
+}
+
+// 실시간 조회 버튼 핸들러 (경쟁사 전용)
+function fetchPerfAndChart(){fetchCompData();}
+
+// ═══ SEED 데이터 접근 헬퍼 ═══
+function getSeedData(year){
+  return perfData[year]||[];
+}
+function savePerfData(items){
+  // 메모리에 저장 후 화면 갱신
+  perfData[cYear]=items;
+  renderPerf(cYear);
+  if(typeof renderYearChart==='function') renderYearChart();
+  if(typeof renderQuarterChart==='function') renderQuarterChart();
+  if(typeof renderMonthlyTrendChart==='function') renderMonthlyTrendChart();
+  if(typeof renderYearSummary==='function') renderYearSummary();
+}
+
+// ═══ UTILITY ═══
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function fmt(n){return Number(n).toLocaleString('ko-KR')}
+function fmtAmt(n){
+  const a=Math.abs(n);
+  if(a>=100000000)return (n/100000000).toFixed(1)+'억';
+  if(a>=10000)return (n/10000).toFixed(0)+'만';
+  return fmt(n);
+}
+
+// ═══ PERF RENDER ═══
+function renderPerf(year){
+  const items=perfData[year]||[];
+  const wrap=document.getElementById('perfWrap');
+  // update stats
+  if(HIST[year]){
+    document.getElementById('sCount').textContent=fmt(HIST[year].cnt);
+    document.getElementById('sAmt').textContent=fmtAmt(HIST[year].amt);
+  }else{
+    const cnt=items.length;
+    const amt=items.reduce((s,d)=>s+(d.amt||0),0);
+    document.getElementById('sCount').textContent=cnt?fmt(cnt):'—';
+    document.getElementById('sAmt').textContent=cnt?fmtAmt(amt):'—';
+  }
+  document.getElementById('sUpd').textContent=ls('sup_lu')||'—';
+
+  if(!items.length){
+    wrap.innerHTML='<div class="empty"><div class="ico">📊</div><h4>납품실적 데이터 없음</h4><p>\'실적 가져오기\' 버튼을 클릭해 API 기반 납품실적을 불러오세요.</p></div>';
+    return;
+  }
+  const sorted=[...items].sort((a,b)=>String(b.dt||'').localeCompare(String(a.dt||'')));
+  const showAll=wrap.dataset.showAll==='1';
+  const show=showAll?sorted:sorted.slice(0,5);
+  const rowsHtml=show.map(d=>`<tr>
+      <td style="font-size:11px" title="${esc(d.prod||'')}">${esc(d.prod||'—')}</td>
+      <td style="color:var(--gray)" title="${esc(d.org||'')}">${esc(d.org||'—')}</td>
+      <td style="text-align:center">${esc((d.dt||'—').replace(/\//g,'.'))}</td>
+      <td style="text-align:right;font-weight:600">${fmt(d.amt||0)}</td>
+      <td style="text-align:center"><span class="badge b-pend" style="font-size:9px">${esc(d.clsfcNm||d.status||'—')}</span></td>
+    </tr>`).join('');
+  const btnHtml=sorted.length>5?`
+    <div style="padding:8px 10px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--gray)">
+      <span>${showAll?`전체 ${sorted.length}건 표시 중`:`총 ${sorted.length}건 중 최근 5건`}</span>
+      <button class="btn btn-gray" style="font-size:11px;padding:3px 10px" onclick="toggleG2bAll()">${showAll?'▲ 접기':'자세히 보기 ▼'}</button>
+    </div>`:'';
+  wrap.innerHTML=`<div class="tbl-wrap"><table class="pt">
+    <thead><tr><th>납품건명</th><th>발주기관</th><th>납품일</th><th style="text-align:right">금액(원)</th><th>품목</th></tr></thead>
+    <tbody>${rowsHtml}</tbody></table></div>
+  <div style="padding:4px 10px 0;font-size:10px;color:var(--gray);text-align:right">※ 나라장터 종합쇼핑몰 납품요구 기준 (API)</div>
+  ${btnHtml}`;
+}
+
+function toggleG2bAll(){
+  const wrap=document.getElementById('perfWrap');
+  if(!wrap)return;
+  wrap.dataset.showAll=wrap.dataset.showAll==='1'?'0':'1';
+  renderPerf(cYear);
+}
+
+function toggleCompAll(){
+  const el=document.getElementById('compRankTable');
+  if(!el)return;
+  el.dataset.showAll=el.dataset.showAll==='1'?'0':'1';
+  renderCompRankTable();
+}
+
+let _yearChart=null,_quarterChart=null,_monthlyTrendChart=null;
+// 경쟁사 데이터: {bizno: {name, monthly:{MM:amt}, total:amt}}
+let compData={};
+
+function renderMonthlyTrendChart(){
+  if(typeof Chart==='undefined')return;
+  const ctx=document.getElementById('monthlyTrendChart');
+  if(!ctx)return;
+  if(_monthlyTrendChart){_monthlyTrendChart.destroy();_monthlyTrendChart=null;}
+
+  const MONTHS=['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  const now=new Date();
+  const curM=(now.getFullYear()===2026)?now.getMonth():11;
+  const labels=MONTHS.slice(0,curM+1);
+
+  // ── 슈프리마 월별 합계 ──
+  const items=perfData[2026]||XLSX_2026_SEED||[];
+  const supAmt=new Array(12).fill(0);
+  items.forEach(d=>{
+    const m=parseInt((d.dt||'').split('/')[1])-1;
+    if(m>=0&&m<12)supAmt[m]+=(d.amt||0);
+  });
+  const supTotal=items.reduce((s,d)=>s+(d.amt||0),0);
+
+  // ── 경쟁사 TOP13 월별 합계 ──
+  const hasComp=Object.keys(compData).length>0;
+  const compMonthArr=new Array(12).fill(0);
+  let compTotal=0;
+  if(hasComp){
+    Object.values(compData).forEach(co=>{
+      compTotal+=co.total||0;
+      Object.entries(co.monthly||{}).forEach(([mm,a])=>{
+        const mi=parseInt(mm)-1;
+        if(mi>=0&&mi<12)compMonthArr[mi]+=a;
+      });
+    });
+  }
+
+  // ── 통계 UI 업데이트 ──
+  const elG=id=>document.getElementById(id);
+  if(elG('compTotalAmt'))elG('compTotalAmt').textContent=hasComp?(compTotal/1e8).toFixed(1)+'억원':'조회 전';
+  if(elG('trendAmt'))elG('trendAmt').textContent=(supTotal/1e8).toFixed(1)+'억원';
+  if(elG('trendDate'))elG('trendDate').textContent=ls('sup_lu')||'SEED';
+
+  // ── 경쟁사 순위 테이블 (차트와 함께 갱신) ──
+  renderCompRankTable();
+
+  // ── 차트 datasets ──
+  const datasets=[];
+
+  if(hasComp){
+    // 경쟁사 합계 막대 (파란색)
+    datasets.push({
+      type:'bar',label:'경쟁사 TOP13(억원)',
+      data:compMonthArr.slice(0,curM+1).map(a=>+(a/1e8).toFixed(2)),
+      backgroundColor:'rgba(59,130,246,0.55)',
+      borderColor:'rgba(59,130,246,0.8)',borderWidth:1,
+      borderRadius:4,yAxisID:'y',order:2
+    });
+  }
+
+  // 슈프리마 라인 (빨간색)
+  datasets.push({
+    type:'line',label:'슈프리마(억원)',
+    data:supAmt.slice(0,curM+1).map(a=>+(a/1e8).toFixed(2)),
+    borderColor:'rgba(139,26,47,0.9)',backgroundColor:'rgba(139,26,47,0.12)',
+    pointBackgroundColor:'rgba(139,26,47,0.9)',pointRadius:4,tension:0.3,
+    fill:false,yAxisID:'y',order:1,borderWidth:2
+  });
+
+  _monthlyTrendChart=new Chart(ctx,{
+    data:{labels,datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{display:true,position:'top',labels:{font:{size:9},boxWidth:10,padding:8}},
+        tooltip:{callbacks:{label:c=>c.parsed.y+'억원'}}
+      },
+      scales:{
+        y:{position:'left',grid:{color:'rgba(0,0,0,0.05)'},ticks:{font:{size:9},callback:v=>v+'억'},beginAtZero:true},
+        x:{ticks:{font:{size:10}},grid:{display:false}}
+      }
+    }
+  });
+}
+
+function renderCompRankTable(){
+  const el=document.getElementById('compRankTable');
+  const note=document.getElementById('compRankNote');
+  if(!el)return;
+
+  const now=new Date();
+  const curMNum=now.getMonth()+1;
+  const curMM=String(curMNum).padStart(2,'0');
+  const curMonLabel=curMNum;
+  const pad2=n=>String(n).padStart(2,'0');
+  // 7월~현재월 합산 헬퍼
+  const recentAmt=co=>{let s=0;for(let m=7;m<=curMNum;m++)s+=(co.monthly||{})[pad2(m)]||0;return s;};
+  const recentCnt=co=>{let s=0;for(let m=7;m<=curMNum;m++)s+=(co.monthlyCnt||{})[pad2(m)]||0;return s;};
+  const recentLabel=curMNum>7?`7~${curMNum}월`:'7월';
+
+  // ── 슈프리마: Q1/Q2 확정치 + Q3 SEED ──
+  const q1=SUP_2026_Q?.Q1||{cnt:0,amt:0};
+  const q2=SUP_2026_Q?.Q2||{cnt:0,amt:0};
+  const supQ3Items=(perfData[2026]||[]).filter(d=>{const m=parseInt((d.dt||'').split('/')[1]);return m>=7&&m<=9;});
+  const supQ3Amt=supQ3Items.reduce((s,d)=>s+(d.amt||0),0);
+  const supQ3Cnt=supQ3Items.length;
+  const supTotal=(q1.amt||0)+(q2.amt||0)+supQ3Amt;
+  const supTotalCnt=(q1.cnt||0)+(q2.cnt||0)+supQ3Cnt;
+  const supMthAmt=supQ3Amt; // 현재월(7월) = Q3
+  const supMthCnt=supQ3Cnt;
+
+  // H1 로드 후 경쟁사 집계
+  loadCompH1();
+  const hasComp=Object.keys(compData).some(b=>compData[b].total>0);
+  const ranked=Object.values(compData).filter(c=>c.name).sort((a,b)=>(b.total||0)-(a.total||0));
+  const compGrandTotal=ranked.reduce((s,c)=>s+(c.total||0),0);
+  const grandTotal=compGrandTotal+supTotal;
+
+  if(note)note.textContent=hasComp
+    ?`(경쟁사 ${ranked.length}개사 + 슈프리마 · 1~6월 확정 + ${recentLabel} API)`
+    :`(슈프리마 확정실적 표시 중 · 경쟁사 실시간 조회 후 표시)`;
+
+  const th='padding:5px 6px;background:var(--burg-pale);color:var(--burg);font-weight:700;font-size:10px;white-space:nowrap';
+  const td='padding:5px 6px;border-bottom:1px solid var(--gray-lt);vertical-align:middle;font-size:11px';
+  const fmtAmt=a=>a>=1e8?(a/1e8).toFixed(1)+'억':(a/1e4).toFixed(0)+'만';
+  const COLORS=['#EF4444','#F97316','#EAB308','#22C55E','#3B82F6',
+    '#8B5CF6','#EC4899','#06B6D4','#84CC16','#F59E0B','#6B7280','#14B8A6','#A855F7',
+    '#DC2626','#EA580C','#CA8A04','#16A34A','#2563EB','#7C3AED','#DB2777','#0891B2','#65A30D','#D97706','#4B5563'];
+
+  // 슈프리마 행 (확정건수 표시)
+  const supPct=grandTotal>0?((supTotal/grandTotal)*100).toFixed(1)+'%':'—';
+  const supRow=`<tr style="background:#FFF8F9">
+    <td style="${td};text-align:center;font-size:12px">★</td>
+    <td style="${td};font-weight:700;color:var(--burg)">슈프리마</td>
+    <td style="${td};text-align:right;font-weight:700">${supTotalCnt.toLocaleString()}건</td>
+    <td style="${td};text-align:right;font-weight:700;color:var(--burg)">${fmtAmt(supTotal)}</td>
+    <td style="${td};text-align:right">${supMthCnt}건</td>
+    <td style="${td};text-align:right;color:var(--burg);font-weight:700">${fmtAmt(supMthAmt)}</td>
+    <td style="${td};text-align:right;color:var(--gray);font-size:10px">${supPct}</td>
+  </tr>`;
+
+  const showAll=el.dataset.showAll==='1';
+  const totalRows=1+ranked.length;
+  const visibleRows=showAll?totalRows:5;
+
+  const allCompRows=ranked.length>0?ranked.map((co,i)=>{
+    const name=co.name||`업체${i+1}`;
+    const mthAmt=recentAmt(co);
+    const mthCnt=recentCnt(co);
+    const pct=grandTotal>0?((co.total/grandTotal)*100).toFixed(1)+'%':'—';
+    const c=COLORS[i]||'#6B7280';
+    const cntDisplay=mthCnt>0?`${mthCnt}건`:'—';
+    return `<tr>
+      <td style="${td};text-align:center;font-weight:800;color:${c}">${i+1}</td>
+      <td style="${td}" title="${esc(name)}">${esc(name.length>16?name.slice(0,16)+'…':name)}</td>
+      <td style="${td};text-align:right;color:var(--gray)">—</td>
+      <td style="${td};text-align:right;font-weight:700">${fmtAmt(co.total)}</td>
+      <td style="${td};text-align:right">${cntDisplay}</td>
+      <td style="${td};text-align:right;color:#3B82F6;font-weight:700">${mthAmt>0?fmtAmt(mthAmt):'—'}</td>
+      <td style="${td};text-align:right;color:var(--gray);font-size:10px">${pct}</td>
+    </tr>`;
+  }):Array.from({length:23},(_,i)=>`<tr>
+    <td style="${td};text-align:center;color:${COLORS[i]||'#ccc'};font-weight:800">${i+1}</td>
+    <td style="${td};color:var(--gray)">경쟁사 ${i+1}</td>
+    <td style="${td};text-align:right;color:var(--gray)">—</td>
+    <td style="${td};text-align:right;color:var(--gray)">조회 전</td>
+    <td style="${td};text-align:right;color:var(--gray)">—</td>
+    <td style="${td};text-align:right;color:var(--gray)">—</td>
+    <td style="${td};text-align:right;color:var(--gray);font-size:10px">—</td>
+  </tr>`);
+
+  // 슈프리마 포함 보이는 행 수 계산 (슈프리마=1행, 나머지=visibleRows-1)
+  const visComp=Math.max(0,visibleRows-1);
+  const visCompRows=allCompRows.slice(0,visComp).join('');
+
+  const btnBar=totalRows>5?`
+    <div style="padding:7px 10px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--gray);border-top:1px solid var(--gray-lt)">
+      <span>${showAll?`전체 ${totalRows}개사 표시 중`:`총 ${totalRows}개사 중 ${visibleRows}행 표시`}</span>
+      <button class="btn btn-gray" style="font-size:11px;padding:3px 10px" onclick="toggleCompAll()">
+        ${showAll?'▲ 접기':'자세히 보기 ▼'}
+      </button>
+    </div>`:'';
+
+  el.innerHTML=`<div style="overflow-x:auto;-webkit-overflow-scrolling:touch">
+  <table style="width:100%;border-collapse:collapse;font-size:11px;min-width:380px">
+    <thead><tr>
+      <th style="${th};text-align:center;width:24px">#</th>
+      <th style="${th}">업체명</th>
+      <th style="${th};text-align:right">매출건수</th>
+      <th style="${th};text-align:right">매출액</th>
+      <th style="${th};text-align:right">${recentLabel} 건수</th>
+      <th style="${th};text-align:right">${recentLabel} 매출</th>
+      <th style="${th};text-align:right">비고</th>
+    </tr></thead>
+    <tbody>${supRow}${visCompRows}</tbody>
+  </table></div>
+  ${btnBar}`;
+}
+
+async function uploadCompXlsx(input){
+  const file=input.files[0];
+  if(!file)return;
+  const status=document.getElementById('compChartStatus');
+  status.textContent='읽는 중...';
+  try{
+    // SheetJS로 파싱
+    const buf=await file.arrayBuffer();
+    if(!window.XLSX){status.textContent='SheetJS 없음';return;}
+    const wb=XLSX.read(buf,{type:'array'});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+    // 헤더 찾기 (계약일자, 업체명, 공급금액)
+    let hRow=-1,dateCol=-1,corpCol=-1,amtCol=-1;
+    for(let r=0;r<data.length;r++){
+      const row=data[r];
+      for(let c=0;c<row.length;c++){
+        const v=String(row[c]);
+        if(v.includes('계약(납품요구)일자')||v==='계약일자')dateCol=c;
+        if(v==='업체명'||v.includes('업체명'))corpCol=c;
+        if(v==='공급금액'||v.includes('공급금액'))amtCol=c;
+      }
+      if(dateCol>=0&&amtCol>=0){hRow=r;break;}
+    }
+    if(hRow<0){status.textContent='컬럼 인식 실패';return;}
+    // TOP 13 사업자번호 필터 (biznoCol 탐색)
+    let biznoCol=-1;
+    const hdr=data[hRow];
+    for(let c=0;c<hdr.length;c++){
+      const v=String(hdr[c]||'');
+      if(v.includes('사업자등록번호')||v==='bizNo'||v==='bizno')biznoCol=c;
+    }
+    const byBiz={};
+    let matchCnt=0;
+    for(let r=hRow+1;r<data.length;r++){
+      const row=data[r];
+      if(!row||!row[dateCol])continue;
+      const rawBiz=String(row[biznoCol]||'').replace(/\D/g,'');
+      const corp=String(row[corpCol]||'');
+      if(biznoCol>=0 && !COMP_BIZNOS.includes(rawBiz))continue;
+      if(biznoCol<0){
+        const cl=corp.toLowerCase();
+        if(cl.includes('슈프리마')||cl.includes('suprema'))continue;
+      }
+      const dateRaw=String(row[dateCol]||'').replace(/\D/g,'');
+      const mm=dateRaw.length>=6?dateRaw.substring(4,6):'';
+      const amt=Number(row[amtCol])||0;
+      const key=rawBiz||corp;
+      if(mm&&amt){
+        if(!byBiz[key])byBiz[key]={name:corp,monthly:{},total:0};
+        byBiz[key].monthly[mm]=(byBiz[key].monthly[mm]||0)+amt;
+        byBiz[key].total=(byBiz[key].total||0)+amt;
+        matchCnt++;
+      }
+    }
+    compData=byBiz;
+    try{ls('comp_data_2026',JSON.stringify(byBiz));}catch(e){}
+    status.textContent=`TOP13 ${Object.keys(byBiz).length}개사 로드됨`;
+    renderMonthlyTrendChart();
+  }catch(e){
+    status.textContent='오류: '+e.message.slice(0,30);
+    console.error(e);
+  }
+  input.value='';
+}
+
+function renderYearChart(){
+  if(typeof Chart==='undefined')return;
+  const ctx=document.getElementById('yearChart');
+  if(!ctx)return;
+  if(_yearChart){_yearChart.destroy();_yearChart=null;}
+  const years=[2022,2023,2024,2025,2026];
+  const p2026=perfData[2026]||[];
+  const amt2026=p2026.reduce((s,d)=>s+(d.amt||0),0);
+  const cnt2026=p2026.length;
+  const amts=[HIST[2022].amt,HIST[2023].amt,HIST[2024].amt,HIST[2025].amt,amt2026];
+  const cnts=[HIST[2022].cnt,HIST[2023].cnt,HIST[2024].cnt,HIST[2025].cnt,cnt2026];
+  const barColors=years.map((_,i)=>i===4?'rgba(139,26,47,0.9)':'rgba(139,26,47,0.45)');
+  _yearChart=new Chart(ctx,{
+    data:{
+      labels:years.map(y=>y+'년'),
+      datasets:[{
+        type:'bar',label:'매출액(억원)',
+        data:amts.map(a=>+(a/1e8).toFixed(1)),
+        backgroundColor:barColors,borderRadius:5,yAxisID:'y'
+      },{
+        type:'line',label:'건수',
+        data:cnts,borderColor:'#6B7280',backgroundColor:'transparent',
+        pointBackgroundColor:'#6B7280',pointRadius:4,tension:0.3,yAxisID:'y1'
+      }]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{display:true,position:'top',labels:{font:{size:10},boxWidth:10,padding:10}},
+        tooltip:{callbacks:{label:c=>c.datasetIndex===0?c.parsed.y+'억원':c.parsed.y+'건'}}
+      },
+      scales:{
+        y:{position:'left',grid:{color:'rgba(0,0,0,0.05)'},ticks:{font:{size:9},callback:v=>v+'억'}},
+        y1:{position:'right',grid:{drawOnChartArea:false},ticks:{font:{size:9},stepSize:50,callback:v=>v+'건'}}
+      }
+    }
+  });
+}
+
+function renderQuarterChart(){
+  if(typeof Chart==='undefined')return;
+  const ctx=document.getElementById('quarterChart');
+  if(!ctx)return;
+  if(_quarterChart){_quarterChart.destroy();_quarterChart=null;}
+  // Q1/Q2: 확정 계약실적(사용자 제공), Q3: SEED/API 기준, Q4: 미집계
+  const q={Q1:{cnt:0,amt:0},Q2:{cnt:0,amt:0},Q3:{cnt:0,amt:0},Q4:{cnt:0,amt:0}};
+  // Q1/Q2 확정치 적용
+  if(typeof SUP_2026_Q!=='undefined'){
+    q.Q1.cnt=SUP_2026_Q.Q1.cnt; q.Q1.amt=SUP_2026_Q.Q1.amt;
+    q.Q2.cnt=SUP_2026_Q.Q2.cnt; q.Q2.amt=SUP_2026_Q.Q2.amt;
+  }
+  // Q3/Q4는 SEED·API 데이터로 집계
+  const items=(perfData[2026]||[]);
+  items.forEach(d=>{
+    const m=parseInt((d.dt||'').split('/')[1]);
+    if(!m||m<=6)return; // Q1/Q2는 확정치 사용
+    const k=m<=9?'Q3':'Q4';
+    q[k].cnt++;q[k].amt+=(d.amt||0);
+  });
+  const labels=['Q1 (1~3월)','Q2 (4~6월)','Q3 (7~9월)','Q4 (10~12월)'];
+  const amts=[q.Q1.amt,q.Q2.amt,q.Q3.amt,q.Q4.amt].map(a=>Math.round(a/10000));
+  const cnts=[q.Q1.cnt,q.Q2.cnt,q.Q3.cnt,q.Q4.cnt];
+  const barColors=['rgba(139,26,47,0.65)','rgba(139,26,47,0.65)','rgba(139,26,47,0.9)','rgba(180,180,180,0.3)'];
+  _quarterChart=new Chart(ctx,{
+    data:{
+      labels,
+      datasets:[{
+        type:'bar',label:'금액(만원)',
+        data:amts,backgroundColor:barColors,borderRadius:5,yAxisID:'y'
+      },{
+        type:'line',label:'건수',
+        data:cnts,borderColor:'#6B7280',backgroundColor:'transparent',
+        pointBackgroundColor:'#6B7280',pointRadius:4,tension:0.2,yAxisID:'y1'
+      }]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{
+        legend:{display:true,position:'top',labels:{font:{size:10},boxWidth:10,padding:10}},
+        tooltip:{callbacks:{label:c=>c.datasetIndex===0?c.parsed.y.toLocaleString()+'만원':c.parsed.y+'건'}}
+      },
+      scales:{
+        y:{position:'left',grid:{color:'rgba(0,0,0,0.05)'},ticks:{font:{size:9},callback:v=>v+'만'}},
+        y1:{position:'right',grid:{drawOnChartArea:false},ticks:{font:{size:9},stepSize:5,callback:v=>v+'건'}}
+      }
+    }
+  });
+}
+
+function renderYearSummary(){
+  const years=[2022,2023,2024,2025,2026];
+  const tbody=document.getElementById('ysTbody');
+  if(!tbody)return;
+  // Static historical data
+  const rows=years.map(y=>{
+    let cnt,amt,note='';
+    if(y===2026){
+      // Q1/Q2 확정치 + Q3(7월) SEED/API 합산
+      const q3Items=(perfData[2026]||[]).filter(d=>{const m=parseInt((d.dt||'').split('/')[1]);return m>=7&&m<=9;});
+      const q1cnt=SUP_2026_Q?.Q1?.cnt||0, q1amt=SUP_2026_Q?.Q1?.amt||0;
+      const q2cnt=SUP_2026_Q?.Q2?.cnt||0, q2amt=SUP_2026_Q?.Q2?.amt||0;
+      const q3cnt=q3Items.length, q3amt=q3Items.reduce((s,d)=>s+(d.amt||0),0);
+      cnt=q1cnt+q2cnt+q3cnt; amt=q1amt+q2amt+q3amt;
+      note='Q1·Q2 확정 + Q3 조회';
+    }
+    else if(HIST[y]){cnt=HIST[y].cnt;amt=HIST[y].amt;note='확정';}
+    else{cnt=0;amt=0;note='—';}
+    return `<tr${y===cYear?' style="font-weight:700;background:var(--burg-pale)"':''}>
+      <td>${y}</td><td style="text-align:right">${fmt(cnt)}건</td>
+      <td style="text-align:right">${fmtAmt(amt)}원</td><td>${note}</td></tr>`;
+  });
+  tbody.innerHTML=rows.join('');
+}
+
+function setYear(y){
+  cYear=y;
+  document.querySelectorAll('.ytab').forEach(b=>{
+    b.classList.toggle('active',parseInt(b.textContent)===y||b.textContent.startsWith(String(y)));
+  });
+  renderPerf(y);
+  renderYearSummary();
+}
+
+
+
+// ═══ XLSX 업로드 파싱 (나라장터 '특정품목 조달 내역' 형식) ═══
+function uploadXlsx(input){
+  const file=input.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1});
+      const items=[];
+      for(let i=1;i<rows.length;i++){
+        const r=rows[i];
+        if(!r||!r.length)continue;
+        const amt=parseInt(String(r[5]||'0').replace(/[,원]/g,''))||0;
+        if(amt>0){items.push({dt:r[0]||'',org:r[1]||'',prod:r[2]||'',amt,clsfcNm:r[6]||''});}
+      }
+      if(items.length){
+        perfData[2026]=items;
+        ls('sup_lu','Excel 업로드 '+new Date().toLocaleDateString('ko-KR'));
+        document.getElementById('luTxt').textContent=ls('sup_lu');
+        renderPerf(2026);renderYearSummary();renderYearChart();renderQuarterChart();renderMonthlyTrendChart();
+        alert('✅ '+items.length+'건 업로드 완료');
+      }else{alert('데이터를 찾을 수 없습니다.');}
+    }catch(err){alert('파일 파싱 오류: '+err.message);}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+window.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
