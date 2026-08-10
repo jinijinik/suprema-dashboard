@@ -1113,35 +1113,42 @@ async function fetchCompData(){
     }
 
     if(!apiOk){
-      if(el('trendDate'))el('trendDate').textContent='API 응답 없음 — 공공데이터포털 점검 중일 수 있습니다';
+      const td=document.getElementById('trendDate');
+      if(td)td.textContent='API 응답 없음 — 공공데이터포털 점검 중일 수 있습니다';
       btn.innerHTML='🔄 실시간 조회';btn.disabled=false;return;
     }
 
-    // total 재집계 (1~6월 확정 + 7월~현재 API)
+    // total 재집계:
+    //   매출액 = 1~6월(확정) + 7월~전월(마감된 월) 합계  ← 누계 확정치
+    //   currentAmt = 현재월(curMM) API 실시간 누적만      ← 별도 표시
+    const lastCompMNum=curMNum-1; // 마지막 마감 월 (7월이면 전월=6 → H1에 포함이므로 처리)
     for(const biz of Object.keys(compData)){
       const d=compData[biz];
-      let addAmt=0,addCnt=0;
-      for(let mNum=7;mNum<=curMNum;mNum++){
-        const mm=pad2(mNum);
-        addAmt+=(d.monthly[mm]||0);
-        addCnt+=(d.monthlyCnt[mm]||0);
+      let closedAmt=0; // 7월 이후 마감 완료된 월 합계
+      for(let mNum=7;mNum<curMNum;mNum++){
+        closedAmt+=(d.monthly[pad2(mNum)]||0);
       }
-      d.total=(d.h1Amt||0)+addAmt;
-      d.totalCnt=addCnt;
+      d.total=(d.h1Amt||0)+closedAmt; // 1월~전월 누계
+      d.totalCnt=0; // 건수는 1~6월 미제공
+      // 현재월 실시간: d.monthly[curMM] 그대로 사용
     }
 
     const compTotal=Object.values(compData).reduce((s,d)=>s+(d.total||0),0);
     const ts=new Date().toLocaleString('ko-KR');
-    const rangeLabel=curMNum>7?`7~${curMNum}월 API`:'7월 API';
-    if(el('compTotalAmt'))el('compTotalAmt').textContent=(compTotal/1e8).toFixed(1)+'억원';
-    if(el('trendDate'))el('trendDate').textContent=`1~6월 확정 + ${rangeLabel} · ${ts}`;
+    // 매출액 기준 월 레이블
+    const closedLabel=lastCompMNum>=7?`1~${lastCompMNum}월`:'1~6월';
+    const elAmt=document.getElementById('compTotalAmt');
+    const elDate=document.getElementById('trendDate');
+    if(elAmt)elAmt.textContent=(compTotal/1e8).toFixed(1)+'억원';
+    if(elDate)elDate.textContent=`${closedLabel} 확정 + ${curMNum}월 실시간 · ${ts}`;
     console.log(`[comp] 완료: ${Object.keys(compData).filter(b=>compData[b].total>0).length}개사 ${(compTotal/1e8).toFixed(1)}억원`);
 
     renderCompRankTable();
     renderMonthlyTrendChart();
   }catch(e){
     console.error('경쟁사 조회 오류:', e);
-    if(el('trendDate'))el('trendDate').textContent=`오류: ${e.message}`;
+    const elDate2=document.getElementById('trendDate');
+    if(elDate2)elDate2.textContent=`오류: ${e.message}`;
   }
   btn.innerHTML='🔄 실시간 조회';
   btn.disabled=false;
@@ -1326,21 +1333,32 @@ function renderCompRankTable(){
   const curMM=String(curMNum).padStart(2,'0');
   const curMonLabel=curMNum;
   const pad2=n=>String(n).padStart(2,'0');
-  // 7월~현재월 합산 헬퍼
-  const recentAmt=co=>{let s=0;for(let m=7;m<=curMNum;m++)s+=(co.monthly||{})[pad2(m)]||0;return s;};
-  const recentCnt=co=>{let s=0;for(let m=7;m<=curMNum;m++)s+=(co.monthlyCnt||{})[pad2(m)]||0;return s;};
-  const recentLabel=curMNum>7?`7~${curMNum}월`:'7월';
+  // 현재월 실시간 헬퍼 (current month only)
+  const curMonthAmt=co=>(co.monthly||{})[curMM]||0;
+  const curMonthCnt=co=>(co.monthlyCnt||{})[curMM]||0;
+  // 마감 완료 월 레이블 (매출액 기준)
+  const lastClosedMNum=curMNum-1;
+  const closedLabel=lastClosedMNum>=7?`1~${lastClosedMNum}월`:'1~6월';
 
-  // ── 슈프리마: Q1/Q2 확정치 + Q3 SEED ──
+  // ── 슈프리마: 매출액 = 1월~전월 확정, 현재월 = SEED 해당월 ──
   const q1=SUP_2026_Q?.Q1||{cnt:0,amt:0};
   const q2=SUP_2026_Q?.Q2||{cnt:0,amt:0};
-  const supQ3Items=(perfData[2026]||[]).filter(d=>{const m=parseInt((d.dt||'').split('/')[1]);return m>=7&&m<=9;});
-  const supQ3Amt=supQ3Items.reduce((s,d)=>s+(d.amt||0),0);
-  const supQ3Cnt=supQ3Items.length;
-  const supTotal=(q1.amt||0)+(q2.amt||0)+supQ3Amt;
-  const supTotalCnt=(q1.cnt||0)+(q2.cnt||0)+supQ3Cnt;
-  const supMthAmt=supQ3Amt; // 현재월(7월) = Q3
-  const supMthCnt=supQ3Cnt;
+  const allSeedItems=perfData[2026]||[];
+  // 마감 월까지만 합산 (7월 이후 마감 완료된 달)
+  const supClosedItems=allSeedItems.filter(d=>{
+    const m=parseInt((d.dt||'').split('/')[1]);
+    return m>=7&&m<curMNum; // 7월~전월
+  });
+  const supClosedAmt=supClosedItems.reduce((s,d)=>s+(d.amt||0),0);
+  const supTotal=(q1.amt||0)+(q2.amt||0)+supClosedAmt;
+  const supTotalCnt=(q1.cnt||0)+(q2.cnt||0)+supClosedItems.length;
+  // 현재월 실시간 (SEED 해당월)
+  const supCurItems=allSeedItems.filter(d=>{
+    const m=parseInt((d.dt||'').split('/')[1]);
+    return m===curMNum;
+  });
+  const supMthAmt=supCurItems.reduce((s,d)=>s+(d.amt||0),0);
+  const supMthCnt=supCurItems.length;
 
   // H1 로드 후 경쟁사 집계
   loadCompH1();
@@ -1350,7 +1368,7 @@ function renderCompRankTable(){
   const grandTotal=compGrandTotal+supTotal;
 
   if(note)note.textContent=hasComp
-    ?`(경쟁사 ${ranked.length}개사 + 슈프리마 · 1~6월 확정 + ${recentLabel} API)`
+    ?`(경쟁사 ${ranked.length}개사 + 슈프리마 · ${closedLabel} 확정 + ${curMNum}월 실시간)`
     :`(슈프리마 확정실적 표시 중 · 경쟁사 실시간 조회 후 표시)`;
 
   const th='padding:5px 6px;background:var(--burg-pale);color:var(--burg);font-weight:700;font-size:10px;white-space:nowrap';
@@ -1360,15 +1378,15 @@ function renderCompRankTable(){
     '#8B5CF6','#EC4899','#06B6D4','#84CC16','#F59E0B','#6B7280','#14B8A6','#A855F7',
     '#DC2626','#EA580C','#CA8A04','#16A34A','#2563EB','#7C3AED','#DB2777','#0891B2','#65A30D','#D97706','#4B5563'];
 
-  // 슈프리마 행 (확정건수 표시)
+  // 슈프리마 행
   const supPct=grandTotal>0?((supTotal/grandTotal)*100).toFixed(1)+'%':'—';
   const supRow=`<tr style="background:#FFF8F9">
     <td style="${td};text-align:center;font-size:12px">★</td>
     <td style="${td};font-weight:700;color:var(--burg)">슈프리마</td>
     <td style="${td};text-align:right;font-weight:700">${supTotalCnt.toLocaleString()}건</td>
     <td style="${td};text-align:right;font-weight:700;color:var(--burg)">${fmtAmt(supTotal)}</td>
-    <td style="${td};text-align:right">${supMthCnt}건</td>
-    <td style="${td};text-align:right;color:var(--burg);font-weight:700">${fmtAmt(supMthAmt)}</td>
+    <td style="${td};text-align:right">${supMthCnt>0?supMthCnt+'건':'—'}</td>
+    <td style="${td};text-align:right;color:var(--burg);font-weight:700">${supMthAmt>0?fmtAmt(supMthAmt):'—'}</td>
     <td style="${td};text-align:right;color:var(--gray);font-size:10px">${supPct}</td>
   </tr>`;
 
@@ -1378,8 +1396,8 @@ function renderCompRankTable(){
 
   const allCompRows=ranked.length>0?ranked.map((co,i)=>{
     const name=co.name||`업체${i+1}`;
-    const mthAmt=recentAmt(co);
-    const mthCnt=recentCnt(co);
+    const mthAmt=curMonthAmt(co);   // 현재월만
+    const mthCnt=curMonthCnt(co);   // 현재월만
     const pct=grandTotal>0?((co.total/grandTotal)*100).toFixed(1)+'%':'—';
     const c=COLORS[i]||'#6B7280';
     const cntDisplay=mthCnt>0?`${mthCnt}건`:'—';
@@ -1420,9 +1438,9 @@ function renderCompRankTable(){
       <th style="${th};text-align:center;width:24px">#</th>
       <th style="${th}">업체명</th>
       <th style="${th};text-align:right">매출건수</th>
-      <th style="${th};text-align:right">매출액</th>
-      <th style="${th};text-align:right">${recentLabel} 건수</th>
-      <th style="${th};text-align:right">${recentLabel} 매출</th>
+      <th style="${th};text-align:right">${closedLabel} 매출액</th>
+      <th style="${th};text-align:right">${curMNum}월 건수</th>
+      <th style="${th};text-align:right">${curMNum}월 매출(실시간)</th>
       <th style="${th};text-align:right">비고</th>
     </tr></thead>
     <tbody>${supRow}${visCompRows}</tbody>
